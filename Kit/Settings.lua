@@ -348,9 +348,7 @@ local function placesCard(l, x, y, w)
 		local cost, id = K.FareAt(at), A.Get(at)
 		local set = at == nil or K.Fares()[at] ~= nil
 		l:Text(x + 8, y + 8, 156, at and W.PlaceLabel(at) or L["Everywhere else"], 12, C.white)
-		l:Button(x + 168, y + 4, 22, 22, "-", function() K.SetFare(at, cost - 1000) end, { size = 13, key = "f-" .. tostring(p) })
-		l:Text(x + 190, y + 8, 54, K.Money(cost), 12, set and C.bright or C.muted, "CENTER")
-		l:Button(x + 244, y + 4, 22, 22, "+", function() K.SetFare(at, cost + 1000) end, { size = 13, key = "f+" .. tostring(p) })
+		K.FareBoxes(l, "f", x + 168, y + 4, 22, at, cost, not set)
 		-- a well: drop an item from the bags here, or click it to take the gift out
 		local name = id and (A.Name(id) or "?") or L["Drop an item here"]
 		local b = l:Button(x + 288, y + 4, w - 288 - (id and 92 or 10), 22, "", function()
