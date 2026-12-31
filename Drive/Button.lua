@@ -167,6 +167,7 @@ end
 -- [light round it] = { colour, how bright the portal is, seconds for one turn }
 local LOOK = {
 	click = { { 1, 0.80, 0.35 }, 0.95, 11 }, portal = { { 0.66, 0.36, 0.94 }, 1, 4 },
+	held = { { 0.35, 0.95, 0.40 }, 1, 4, true }, -- (true: the portal itself takes the colour)
 	wait = { nil, 0.55, 28 }, off = { nil, 0.18, 44 },
 }
 
@@ -231,8 +232,14 @@ end
 
 local function paint(b, plan, combat)
 	local look = lookOf(plan)
+	DR.Portal.Sync(look == "portal" and not plan.look and not combat)
+	if look == "portal" and not plan.look and DR.Portal.Holding() then look = "held" end
 	b.look = look
 	local l = LOOK[look]
+	for _, t in ipairs({ b.swirl, b.tips }) do
+		t:SetDesaturated(l[4] == true)
+		if l[4] then t:SetVertexColor(l[1][1], l[1][2], l[1][3]) else t:SetVertexColor(1, 1, 1) end
+	end
 	b.swirl:SetAlpha(l[2])
 	b.tips:SetAlpha(l[2])
 	b.glow:SetShown(l[1] ~= nil and not combat)
@@ -244,7 +251,6 @@ local function paint(b, plan, combat)
 		b.count:SetText(shards)
 		b.badge:SetWidth(math.max(20, (num(b.count:GetStringWidth()) or 8) + 12))
 	end
-	DR.Portal.Sync(look == "portal" and not plan.look and not combat)
 	local title, sub = plan.title or "", plan.sub or ""
 	if sub == DR.CREW_LINE then sub = DR.CrewLine() or sub end
 	if plan.busyName and not plan.type and not plan.rider then
