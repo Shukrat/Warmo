@@ -157,6 +157,7 @@ end
 function C.on() open(true) end
 function C.off() open(false) end
 C.open, C.close = C.on, C.off
+function C.portal() say(DR.Portal.Facts()) end
 
 -- Only a Warlock of the crew (or the runner) pauses: a helper's pause would show "Paused" on
 -- its own screen while the Warlocks stay open (2.2, review #17).

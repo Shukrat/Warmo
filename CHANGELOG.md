@@ -10,6 +10,7 @@ First version of Warmo, a modified version of Wuber 3.0.3 by Anita Lift.
 - Guildies can ride free, if you turn it on.
 - Keep a note on a rider. Riders can give their driver stars, which only the driver sees.
 - When your crew covers more than one place, turn each one on or off.
+- Clicking for a warlock? Face the portal and click the orb, or press its key, and it clicks the portal for you.
 - Mark your own characters on the Crew tab to share notes between them, and get alerts on a second account.
 - Join Wuber Hour (16:20 to 17:20 server time, 67s at most) for a day, or every day.
 

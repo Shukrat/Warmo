@@ -3,14 +3,14 @@
 --   the window, the shrunk view and the small cards are anchored to it, and pulling it moves everything.
 -- API: DR.Scale, DR.SetScale, DR.ResetPosition, DR.ApplyBinding, DR.SetKey, B.Place, B.StartDrag, B.StopDrag, B.Refresh, B.Clicked,
 --   DR.BuildButton, DR.SkipTarget, DR.SkipList, DR.CanSkip, DR.Skip
--- Uses: Drive.Cast, Drive.Plan
+-- Uses: Drive.Cast, Drive.Plan, Drive.Portal
 -- Later: Kit.Shell (W.Kit.OrbWanted, OrbSize, OrbRoom, OrbPlan, OrbPainted: when it shows, how large, what a rider's step is)
 -- Events: On PLAYER_REGEN_DISABLED, On PLAYER_REGEN_ENABLED, login, Listen DRIVE, DRIVE_CREW, PROVIDER, RIDE,
 --   On DISPLAY_SIZE_CHANGED, On UI_SCALE_CHANGED, On GLOBAL_MOUSE_DOWN, On GLOBAL_MOUSE_UP
 -- The game's rules: a secure button is not moved, sized, shown or given another step in a fight; what hangs on it may be. No click on it
 -- ever takes a trade: the player clicks Trade in the game's own window.
 local _, W = ...
-local Mod = W.Module("Drive.Button", { "Drive.Cast", "Drive.Plan", "Kit.Look" })
+local Mod = W.Module("Drive.Button", { "Drive.Cast", "Drive.Plan", "Drive.Portal", "Kit.Look" })
 local CastMod = W.Mod("Drive.Cast")
 local PlanMod = W.Mod("Drive.Plan")
 local btnDB = CastMod.btnDB
@@ -135,6 +135,16 @@ function DR.ApplyBinding()
 		if type(key) == "string" and key ~= "" and type(SetOverrideBindingClick) == "function" then
 			SetOverrideBindingClick(b, true, key, "WuberDriveButton", "LeftButton")
 		end
+		-- (a portal to click: every key of the orb clicks that instead, Drive.Portal)
+		local act = DR.Portal.KeyAction()
+		if act and type(SetOverrideBinding) == "function" then
+			if type(key) == "string" and key ~= "" then SetOverrideBinding(b, true, key, act) end
+			if type(GetBindingKey) == "function" then
+				for _, k in ipairs({ GetBindingKey("CLICK WuberDriveButton:LeftButton") }) do
+					if k ~= key then SetOverrideBinding(b, true, k, act) end
+				end
+			end
+		end
 	end)
 end
 
@@ -234,12 +244,16 @@ local function paint(b, plan, combat)
 		b.count:SetText(shards)
 		b.badge:SetWidth(math.max(20, (num(b.count:GetStringWidth()) or 8) + 12))
 	end
+	DR.Portal.Sync(look == "portal" and not plan.look and not combat)
 	local title, sub = plan.title or "", plan.sub or ""
 	if sub == DR.CREW_LINE then sub = DR.CrewLine() or sub end
 	if plan.busyName and not plan.type and not plan.rider then
 		local who = K.Short(plan.busyName)
 		if plan.busyCaster == W.myKey then title, sub = W.Lf("Summoning %s", who), W.L["your two clickers click the portal"]
-		else title, sub = W.L["Click the portal"], W.Lf("%s is being summoned", who) end
+		else
+			title, sub = DR.Portal.Words(who)
+			if not title then title, sub = W.L["Click the portal"], W.Lf("%s is being summoned", who) end
+		end
 	end
 	if combat and not plan.paused then sub = "|cffff8080" .. W.L["in combat"] .. "|r  " .. sub end
 	b.words = { title = title, sub = sub, look = look, shards = shards }
