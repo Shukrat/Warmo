@@ -25,7 +25,8 @@ local EVERY = 0.5                 -- s: a change among the drivers shows after t
 local ICON = "Interface\\AddOns\\Warmo\\Media\\icon"
 local ROWS = 8                    -- drivers a card names
 
-local function on() return K.DB().maps == true end
+local function enabled() return K.DB().maps == true end
+local function on() return enabled() and not K.DB().mapsHidden end -- (the world map: its own button hides them there)
 
 local function get(f, how, ...)
 	if type(f) ~= "table" or type(f[how]) ~= "function" then return nil end
@@ -365,6 +366,55 @@ local function pinLevel(map)
 	return ok and W.Num(v) or 2500
 end
 
+-- The button in the world map's top left corner: hides the portals and brings them back. Only there while the setting is on.
+-- It has no mouse script either: what the pointer is on, and the clicks, are asked for as with the pins.
+local eye, says
+local function overEye()
+	if not (eye and eye:IsShown()) then return false end
+	if type(GetMouseFoci) ~= "function" then return get(eye, "IsMouseOver") == true end
+	local ok, list = pcall(GetMouseFoci)
+	return ok and type(list) == "table" and list[1] == eye
+end
+local function eyeWords()
+	local over = overEye()
+	if over then
+		if not says then
+			says = CreateFrame("Frame", nil, UIParent)
+			says:SetFrameStrata("TOOLTIP")
+			says:EnableMouse(false)
+			K.Panel(says)
+			says.words = K.NewText(says, 11, C.white)
+			says.words:SetPoint("CENTER", says, "CENTER", 0, 0)
+			says:SetPoint("TOPLEFT", eye, "BOTTOMLEFT", 0, -3)
+		end
+		says.words:SetText(on() and L["Hide summons"] or L["Show summons"])
+		says:SetSize(math.ceil(W.Num(says.words:GetStringWidth()) or 80) + 16, 24)
+	end
+	if says then says:SetShown(over) end
+end
+local function placeEye(map)
+	if not enabled() then
+		if eye then eye:Hide() eyeWords() end
+		return
+	end
+	if not eye then
+		local sc = map.ScrollContainer
+		eye = CreateFrame("Frame")
+		eye:SetParent(sc)
+		eye:SetSize(22, 22)
+		eye:SetPoint("TOPLEFT", sc, "TOPLEFT", 6, -6)
+		eye:EnableMouse(true)
+		eye.icon = eye:CreateTexture(nil, "ARTWORK")
+		eye.icon:SetTexture(ICON)
+		eye.icon:SetAllPoints(eye)
+		M.eye = eye
+	end
+	eye:SetFrameLevel(math.min(9000, pinLevel(map) + 10))
+	eye.icon:SetDesaturated(not on())
+	eye.icon:SetVertexColor(1, 1, 1, on() and 1 or 0.6)
+	eye:Show()
+end
+
 function M.Refresh()
 	was.at = GetTime()
 	was.due = nil
@@ -372,6 +422,7 @@ function M.Refresh()
 	if not (child and ticker and get(map, "IsShown") == true) then return clear() end
 	local shown = num(map, "GetMapID")
 	was.map = shown
+	placeEye(map)
 	if not shown or not on() then return clear() end
 	local n = 0
 	local level = pinLevel(map)
@@ -410,7 +461,7 @@ function M.Layout(child)
 end
 
 local function tick(_, dt)
-	if not on() and used == 0 then return end
+	if not enabled() and used == 0 and not was.due then return end
 	local map, child = canvas()
 	if not child then return end
 	if num(map, "GetMapID") ~= was.map then return M.Refresh() end
@@ -419,6 +470,7 @@ local function tick(_, dt)
 	was.mouse = (was.mouse or 0) + (W.Num(dt) or 0)
 	if was.mouse < 0.05 then return end
 	was.mouse = 0
+	eyeWords()
 	M.Point()
 end
 
@@ -430,10 +482,18 @@ function M.OpenFor()
 end
 
 local pressed
-W.On("GLOBAL_MOUSE_DOWN", function(button) pressed = W.Plain(button) == "LeftButton" and under() or nil end)
+W.On("GLOBAL_MOUSE_DOWN", function(button) pressed = W.Plain(button) == "LeftButton" and (under() or overEye() and eye) or nil end)
 W.On("GLOBAL_MOUSE_UP", function(button)
 	local p = pressed
 	pressed = nil
+	if p and p == eye then
+		if W.Plain(button) == "LeftButton" and overEye() then
+			K.DB().mapsHidden = not K.DB().mapsHidden or nil
+			W.Safe("map button", M.Refresh)
+			eyeWords()
+		end
+		return
+	end
 	if p and W.Plain(button) == "LeftButton" and under() == p and p.group then W.Safe("map pin", open, p.group.place, (canvas())) end
 end)
 
@@ -480,7 +540,7 @@ local function placeKey(name)
 end
 
 local function flight(map)
-	if not on() then return putAway(1) end
+	if not enabled() then return putAway(1) end
 	local mr = rect(map)
 	local count = type(NumTaxiNodes) == "function" and W.Num(NumTaxiNodes()) or 0
 	if not mr or count < 1 then return putAway(1) end
@@ -573,7 +633,7 @@ local function attach()
 	if child and not ticker then
 		ticker = CreateFrame("Frame")
 		ticker:SetScript("OnShow", function() shownAt = GetTime() W.Safe("map pins", M.Refresh) end)
-		ticker:SetScript("OnHide", function() shownAt = nil clear() lower() end)
+		ticker:SetScript("OnHide", function() shownAt = nil clear() if says then says:Hide() end lower() end)
 		ticker:SetScript("OnUpdate", function(self, dt) W.Safe("map pins", tick, self, dt) end)
 		ticker:SetParent(map)
 		if get(map, "IsVisible") == true then shownAt = GetTime() M.Refresh() end

@@ -48,6 +48,17 @@ local s0 = a:GetScale()
 map.ScrollContainer.Child:SetScale(2) w:advance(0.2)
 check(math.abs(a:GetScale() * 2 - s0) < 0.001, "zoomed in: as large on the screen")
 map.ScrollContainer.Child:SetScale(1) w:advance(0.2)
+-- the button on the map
+local eye = M.eye
+check(eye ~= nil and eye:IsVisible(), "a button on the map")
+r.mouseOver = eye w:advance(0.2)
+r:fire("GLOBAL_MOUSE_DOWN", "LeftButton") r:fire("GLOBAL_MOUSE_UP", "LeftButton") w:advance(0.7)
+check(#pins() == 0 and eye:IsVisible() and M.OpenFor() == nil, "a click hides the portals, the button stays")
+W.Fire("DRIVERS") w:advance(0.7) check(#pins() == 0, "they stay hidden when the list changes")
+map:Hide() w:advance(0.2) w:openMap(r, 1414) w:advance(0.7) check(#pins() == 0, "and when the map is opened again")
+r:fire("GLOBAL_MOUSE_DOWN", "LeftButton") r:fire("GLOBAL_MOUSE_UP", "LeftButton") w:advance(0.3)
+check(#pins() == 2, "another click brings them back") r.mouseOver = nil w:advance(0.2)
+on = pins() a, b = on[1], on[2]
 -- the game's own icon at Stratholme: our card under its tooltip, and our pin beside it
 map:SetMapID(1423) more("zed-three", "Stratholme", 15000) w:advance(0.7)
 local strat = pins()[1]
@@ -102,7 +113,7 @@ check(K.win:GetFrameStrata() == "HIGH" and W.Drive.button:GetFrameStrata() == "H
 check(M.OpenFor() == nil and #pins() == 0, "map shut: nothing left")
 K.Close()
 K.DB().maps = false W.Fire("SETTINGS", "maps") w:openMap(r, 1414) w:advance(0.7)
-check(#pins() == 0 and M.OpenFor() == nil, "switched off: none") K.DB().maps = true W.Fire("SETTINGS", "maps") w:advance(0.7) check(#pins() == 2, "switched on: back")
+check(#pins() == 0 and M.OpenFor() == nil and not eye:IsShown(), "switched off: none, and no button") K.DB().maps = true W.Fire("SETTINGS", "maps") w:advance(0.7) check(#pins() == 2, "switched on: back")
 K.DB().hideAbove = 2 W.Fire("DRIVERS") w:advance(0.7) check(#pins() == 1, "\"Hide fares above\" counts here too") K.DB().hideAbove = nil
 map:Hide()
 -- the flight map
