@@ -1,7 +1,7 @@
 -- Module: Drive.Amenity
 -- Purpose: amenities: a small gift the driver hands a rider with the fare (a poultice for the Plaguelands). One item for each place and one
 --   for everywhere else; one of it goes into the trade when a rider opens it to pay, once a ride, and the driver's note says so to riders.
--- API: DR.Amenity (Get, Set, Many, SetMany, Now, Name, Note, IsGift, Give)
+-- API: DR.Amenity (Get, Set, Many, SetMany, Now, Name, Note, Words, Heard, IsGift, Give)
 -- Internals: bag, stock, emptySlot, freeSlot, inTrade, put
 -- Uses: Drive.Trade, Net.DriverList
 -- Later: UI.Settings.Pages (its row)
@@ -12,7 +12,9 @@
 --
 -- Saved for each character: W.Char().amenity = { any = item id, places = { [place] = item id }, many = { [place or "*"] = how many a rider gets, nil = 1 } }.
 -- A trade slot takes a whole bag slot, never a part of one: so many are split off into an empty bag slot first, and that small stack goes in.
--- The note is D field 23, which every Wuber since 2.4.4 shows: ASCII, 32 bytes. Drive.Trade does not count a gift as something sold
+-- The gift goes out twice. D field 36 is Warmo's own: the item's id ("255718", or "255718x3" for three), so a rider on Warmo reads the
+-- driver's note and the gift, each whole and the item in their own language. The note, D field 23, is all that Wuber and Wyft show (ASCII,
+-- 32 bytes): the gift goes behind the driver's own words there as far as it fits, and never in their place. Drive.Trade does not count a gift as something sold
 -- (IsGift): the rider's gold is still the fare.
 
 local _, W = ...
@@ -126,17 +128,22 @@ function A.Now()
 	id = A.Get()
 	if id and stock(id) then return id, A.Many() end
 end
+local asked = {}
 function A.Name(id)
 	local api = W.Plain(rawget(_G, "C_Item"))
 	local get = type(api) == "table" and W.Plain(api.GetItemNameByID) or nil
 	local ok, name = pcall(get or error, id)
 	name = ok and W.Str(name) or nil
 	if name and name ~= "" then return name end
-	if type(api) == "table" and type(api.RequestLoadItemDataByID) == "function" then pcall(api.RequestLoadItemDataByID, id) end
+	if type(api) == "table" and type(api.RequestLoadItemDataByID) == "function" then
+		pcall(api.RequestLoadItemDataByID, id)
+		if not asked[id] then asked[id] = true W.After(1, function() if W.Kit and W.Kit.Soon then W.Kit.Soon() end end) end -- (it's here by then: draw it)
+	end
 end
 
--- What riders read: "Gift: Powerful Poultice", with the driver's own words before it while both fit. A name that cannot go in a note
--- (letters it does not take, or too long) is "Gift with your ride".
+-- The one line that Wuber and Wyft show: the driver's own words, then " - Gift: Powerful Poultice", or " - Gift" when the name does not
+-- fit, or the words alone when that does not either. Without words of their own: the gift, and "Gift with your ride" for a name that
+-- cannot go in a note (letters it does not take, or too long).
 function A.Note(own)
 	local id, many = A.Now()
 	if not id then return own end
@@ -144,10 +151,39 @@ function A.Note(own)
 	if name and many > 1 then name = many .. "x " .. name end
 	local gift = name and not name:find("[\128-\255]") and "Gift: " .. name or nil
 	if not gift or #gift > DL.NOTE_MAX or DL.CleanNote(gift) ~= gift then gift = "Gift with your ride" end
-	local both = own and own .. " - " .. gift
-	if both and #both <= DL.NOTE_MAX and DL.CleanNote(both) == both then return both end
-	return gift
+	if not own then return gift end
+	for _, tail in ipairs({ " - " .. gift, " - Gift" }) do
+		local both = own .. tail
+		if #both <= DL.NOTE_MAX and DL.CleanNote(both) == both then return both end
+	end
+	return own
 end
+-- a gift in words, for a rider on Warmo and for the driver's own preview
+function A.Words(id, many)
+	local name = A.Name(id)
+	if not name then return W.L["Gift with your ride"] end
+	return W.L["Gift"] .. ": " .. ((many or 1) > 1 and many .. "x " or "") .. name
+end
+-- D field 36 of my beacon, or nil
+local function giftWire()
+	if W.Char().giftNote == false then return nil end
+	local id, many = A.Now()
+	return id and id .. (many > 1 and "x" .. many or "") or nil
+end
+W.Mod("Net.Beacons").giftWire = giftWire
+-- Reads field 36 of a heard D onto d.gift and d.giftMany (nil: none, or garbled), and takes the gift out of the note, which says it
+-- for the others. After the note is read (DL.Heard).
+function A.Heard(d, f)
+	local id, many = (W.Str(f and f[36]) or ""):match("^(%d+)x?(%d*)$")
+	id, many = id and #id <= 7 and tonumber(id) or nil, tonumber(many) or 1
+	if not id or id < 1 or many < 1 or many > A.MOST then d.gift, d.giftMany = nil, nil return end
+	d.gift, d.giftMany = id, many
+	local note = d.note
+	if not note then return end
+	if note:find("^Gift: ") or note == "Gift with your ride" then d.note = nil return end
+	d.note = note:gsub(" %- Gift: .*$", ""):gsub(" %- Gift with your ride$", ""):gsub(" %- Gift$", "")
+end
+W.Mod("Net.Beacons").giftHeard = A.Heard
 local ownNote = DL.NoteWire
 function DL.NoteWire() if W.Char().giftNote == false then return ownNote() end return A.Note(ownNote()) end
 W.Mod("Net.Beacons").noteWire = DL.NoteWire

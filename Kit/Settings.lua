@@ -72,7 +72,7 @@ local PAGES = {
 				st.why.note = v ~= "" and not clean and L["Not saved: only letters, digits and plain signs, and no links."] or nil
 				if clean or v == "" then W.Char().driverNote = clean W.Fire("SETTINGS", "driverNote") end
 			end),
-			{ kind = "check", name = "Say the gift in my note", get = function() return W.Char().giftNote ~= false end, set = function(v) W.Char().giftNote = v W.Fire("SETTINGS", "amenity") end },
+			{ kind = "check", name = "Add the gift to my note", get = function() return W.Char().giftNote ~= false end, set = function(v) W.Char().giftNote = v W.Fire("SETTINGS", "amenity") end },
 		} } } end },
 	{ "DRIVING", "Places and gifts", "What each place costs, and what riders get.", function() return {
 		{ name = "Your places", draw = "places" },
@@ -312,13 +312,18 @@ local function meCard(l, x, y, w)
 		l:Pic(x + 58 + tw, y + 9, 14, 14, medal)
 		l:Hit(x + 56 + tw, y + 7, 18, 18, nil, { key = "rank", tip = rank })
 	end
-	l:Text(x + 52, y + 25, w - 160, W.Str(W.DriverList.NoteWire()) or "", 11, C.note)
+	-- (what riders on Warmo read: the note, and the gift under it)
+	local own, id, many = W.DriverList.Note(), A.Now()
+	local gift = id and W.Char().giftNote ~= false and A.Words(id, many) or nil
+	local more = own and gift and 15 or 0
+	l:Text(x + 52, y + 25, w - 160, own or gift or "", 11, C.note)
+	if more > 0 then l:Text(x + 52, y + 40, w - 160, gift, 11, C.note) end
 	l:Text(x + w - 150, y + 9, 76, K.Money(W.Char().price), 13, C.bright, "RIGHT")
 	l:Button(x + w - 66, y + 9, 56, 27, L["Book"], nil, { off = true })
-	local own, gift = W.Str(W.Char().driverNote), A.Now()
-	l:Text(x + 10, y + 50, w - 20, gift and own and own ~= "" and #own + #(A.Name(gift) or "") > 24 and L["Your note and the gift share 32 letters. When both don't fit, riders see the gift."]
+	local wire = W.Str(W.DriverList.NoteWire()) or ""
+	l:Text(x + 10, y + 50 + more, w - 20, more > 0 and wire ~= own .. " - " .. gift and "Riders on Wuber or Wyft see 32 letters at most: " .. wire
 		or L["Place, fare and gift come from Places and gifts. The wait is worked out from your riders."], 10, C.muted)
-	return 70
+	return 70 + more
 end
 
 local function placesCard(l, x, y, w)

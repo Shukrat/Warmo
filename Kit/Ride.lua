@@ -338,7 +338,9 @@ local function driverRow(c, x, y, w, d, where)
 	local open = st.more == d.key
 	local note = W.Str(d.note)
 	if note == "" then note = nil end
-	local more = where and note and 13 or 0
+	local gift = d.gift and W.Drive.Amenity.Words(d.gift, d.giftMany) or nil
+	if not note then note, gift = gift, nil end -- (the note's line, then one more for the gift)
+	local more = (where and note and 13 or 0) + (gift and 13 or 0)
 	if open then c:Rect(x - 4, y, w + 8, 98 + more, C.row, 1) end
 	local fav = W.IsFav(d.key)
 	c:Slot(x + 2, y + 6, 28, K.Face(d.badge, d.service or d.name), fav and C.gold or K.Badge(d.badge) and C.slot or C.lock)
@@ -352,7 +354,8 @@ local function driverRow(c, x, y, w, d, where)
 	c:Text(nx, y + 7, math.max(20, x + w - 122 - nx), waitWords(d) .. (d.wuberHour and ", " .. L["Wuber Hour"] or ""), 10, C.muted)
 	local free = W.GuildRideWith(d)
 	if where then c:Text(x + 38, y + 21, w - 38 - 122, where, 10, C.body) end
-	c:Text(x + 38, y + 21 + more, w - 38 - 122, note or not where and name ~= K.Short(d.name, "driver") and K.Short(d.name, "driver") or "", 10, C.note)
+	c:Text(x + 38, y + 21 + (where and note and 13 or 0), w - 38 - 122, note or not where and name ~= K.Short(d.name, "driver") and K.Short(d.name, "driver") or "", 10, C.note)
+	if gift then c:Text(x + 38, y + 21 + more, w - 38 - 122, gift, 10, C.note) end
 	c:Text(x + w - 118, y + (free and 6 or 13), 56, free and L["free"] or K.Money(d.price), 12, free and C.good or C.bright, "RIGHT")
 	if free then c:Text(x + w - 118, y + 21, 56, L["guild"], 10, C.muted, "RIGHT") end
 	c:Hit(x - 4, y, w - 56, 40 + more, function() st.more = not open and d.key or nil end, { key = "row" .. d.key, tip = rank and name, tipText = rank })
@@ -686,7 +689,9 @@ local function rideView(f, c)
 	local d = W.drivers[r.driverKey or ""]
 	local _, _, tw = c:Text(10, 164, W1 - 20, W.Str(r.service) or K.Short(r.driver, "driver"), 12, C.grey, "CENTER")
 	if d and K.Badge(d.badge) then c:Slot((W1 - tw) / 2 - 28, 160, 22, K.Face(d.badge)) end
+	local gift = d and d.gift and W.Drive.Amenity.Words(d.gift, d.giftMany) or nil
 	if d and d.note then c:Text(10, 182, W1 - 20, d.note, 11, C.note, "CENTER") end
+	if gift then c:Text(10, d.note and 197 or 182, W1 - 20, gift, 11, C.note, "CENTER") end
 	local at = over and 5 or AT[r.state] or 1
 	for i, name in ipairs(STEPS) do
 		local x = 32 + (i - 1) * 90

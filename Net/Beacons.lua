@@ -1225,6 +1225,8 @@ function heardBeacon(addr, name, key, f, proto, via, viaComm)
 	end
 	-- Build A of the driver list: field 23 = the driver's note (opt-in; absent, an older driver: none)
 	if Mod.noteHeard then W.Safe("note", Mod.noteHeard, d, f) else d.note = nil end
+	-- Warmo: field 36 = the gift that comes with the ride, an item id (Drive.Amenity; absent, not on Warmo or none: nil)
+	if Mod.giftHeard then W.Safe("gift", Mod.giftHeard, d, f) end
 	-- 2.6.2: field 24 "1" = this driver is open with their crew on call (absent, an older driver: off)
 	d.onCall = f[24] == "1" or nil
 	-- 2.6.3: field 25 "1" claims the VIG mark; 2.9.6: field 34 "1" says the driver holds the proof (Net.Vig)
@@ -1876,6 +1878,7 @@ end
 -- absent or garbled one as nothing; 2.8.2 and older read nothing past 31 (tests/beacon290/fields_test.lua: a driver's D of
 -- each release against a rider of each).
 -- 2.9.11: 35 drivers of my other name, passed on (Net.ChannelScale), only in a D on a channel of the walk.
+-- Warmo: 36 the gift that comes with the ride (Drive.Amenity), only while there is one and the 250 bytes have room for it.
 -- to: who it goes to, for the realm type (typeHeldBack). on: the channel name it goes on (lower letters; nil: a whisper).
 local function beaconArgs(b, to, on)
 	local x = b.x and math.floor(b.x * 1000 + 0.5) or nil
@@ -1937,14 +1940,24 @@ local function beaconArgs(b, to, on)
 		if v == nil then v = "" end
 		t[i] = v
 	end
+	local gift = Mod.giftWire and Mod.giftWire() or nil
+	if gift then
+		-- (with room for the order number the outbox writes into field 26: it cuts the note, never this)
+		local size = 1 + 1 + #tostring(W.PROTO) + 10 + (36 - last) + #gift
+		for i = 1, last do size = size + 1 + #tostring(t[i] == nil and "" or t[i]) end
+		if size <= 250 then
+			for i = last + 1, 35 do t[i] = "" end
+			t[36], last = gift, 36
+		end
+	end
 	if on and Mod.scalePass then
 		-- (what the 250 bytes leave, less the order number the outbox writes into field 26)
-		local size = 1 + 1 + #tostring(W.PROTO) + 10 + (35 - last)
+		local size = 1 + 1 + #tostring(W.PROTO) + 10 + math.max(0, 35 - last)
 		for i = 1, last do size = size + 1 + #tostring(t[i] == nil and "" or t[i]) end
 		local pass = size < 220 and Mod.scalePass(on, 250 - size) or nil
 		if pass then
 			for i = last + 1, 34 do t[i] = "" end
-			t[35], last = pass, 35
+			t[35], last = pass, math.max(last, 35)
 		end
 	end
 	return unpack(t, 1, last)
