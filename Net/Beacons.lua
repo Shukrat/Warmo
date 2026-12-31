@@ -2122,7 +2122,8 @@ function W.SendBeacon()
 		return false
 	end
 	if not beacon.online then W.Safe("signs", Mod.turnSigns, b) end
-	if not (W.OnNetwork() or W.CommunityIndex()) then return false end
+	local onWyft = W.OnWyft ~= nil and W.OnWyft() -- (Net.Wyft)
+	if not (W.OnNetwork() or onWyft or W.CommunityIndex()) then return false end
 	local wait = NETK.BEACON_GAP - (now() - beacon.at)
 	if beacon.online and wait > 0 then
 		holdBeacon(wait, signature(b))
@@ -2155,7 +2156,7 @@ function W.SendBeacon()
 	local CHd = W.CHANNEL_CYCLE_ON and W.Mod("Net.Channels")
 	local unsent = beacon.changed == true and type(CHd) == "table" and CHd.dirty == true
 	beacon.online, beacon.sig, beacon.at, beacon.changed = true, signature(b), now(), (changed or unsent) == true
-	beacon.nextAt = now() + ((Mod.scaleEvery and Mod.scaleEvery()) or (NETK.BEACON_EVERY + (math.random() * 2 - 1) * NETK.BEACON_JITTER))
+	beacon.nextAt = now() + ((Mod.scaleEvery and Mod.scaleEvery()) or not W.OnNetwork() and onWyft and W.Mod("Net.ChannelScale").K.EVERY or (NETK.BEACON_EVERY + (math.random() * 2 - 1) * NETK.BEACON_JITTER))
 	beaconedPrices[b.price] = now()
 	return true
 end
@@ -2656,7 +2657,7 @@ local function tickBeacon()
 	end
 	local sig = signature(b)
 	-- (a wait running for this same beacon: nothing new; a change while it runs is looked at at once, holdBeacon)
-	if (beacon.pending and beacon.pendSig == sig) or not (W.OnNetwork() or W.CommunityIndex()) then return end
+	if (beacon.pending and beacon.pendSig == sig) or not (W.OnNetwork() or W.OnWyft and W.OnWyft() or W.CommunityIndex()) then return end
 	-- (Net.Channels, B5 v2) a D of hers was dropped (budget, hold, an outage's rest): her newest D goes once, as soon as
 	-- one would pass
 	local CH = W.CHANNEL_CYCLE_ON and W.Mod("Net.Channels")

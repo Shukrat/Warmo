@@ -43,6 +43,7 @@ local function stopOf(name) -- (2.9.9: Net.ChannelSpread when name is one of its
 	local sp = name and W.modules["Net.ChannelSpread"] and W.Mod("Net.ChannelSpread") or nil
 	return sp and sp.isName(name) and sp or nil
 end
+local function isWyft(name) return name ~= nil and W.IsWyftChannel ~= nil and W.IsWyftChannel(name) end -- (Net.Wyft)
 local CHANNEL_KINDS, KINDS, NETK, WHISPER_TOO, address = BaseMod.CHANNEL_KINDS, BaseMod.KINDS, BaseMod.NETK, BaseMod.WHISPER_TOO, BaseMod.address
 local call, fb, myKey, now = BaseMod.call, BaseMod.fb, BaseMod.myKey, BaseMod.now
 local CX, comm = CommunityMod.CX, CommunityMod.comm
@@ -72,6 +73,7 @@ end
 -- (2.9.17) The same for a channel message: a rider's question that never went is asked again (Net.ChannelSlots).
 local function unsent(item, why)
 	dropped(item.kind, why)
+	if isWyft(item.onName) then return W.WyftUnsent(item.kind) end
 	local slots = item.kind == "Q" and W.Mod("Net.ChannelSlots")
 	if slots and slots.returned then slots.returned(item.onName or W.CHANNEL) end
 end
@@ -501,6 +503,7 @@ local function transmit(item)
 			item.done = nil -- (not sent: nothing to count as sent)
 			local stop = stopOf(item.onName)
 			if stop then stop.throttled(item.onName) -- (the stops rest; the first names are not held back for it)
+			elseif isWyft(item.onName) and ChanMod.wyftThrottled then ChanMod.wyftThrottled()
 			elseif W.CHANNEL_CYCLE_ON and ChanMod.throttled then ChanMod.throttled() end
 			unsent(item, "game-throttle")
 			return true
@@ -547,7 +550,7 @@ local function transmit(item)
 		-- not in the channel any more, not in a group, or the other player is offline: not the account's fault
 		local stop = stopOf(item.onName)
 		if stop then stop.refused(item.onName) end -- (2.9.9: that stop is left)
-		if not (res == NOT_IN_CHANNEL or res == 5 or res == TARGET_OFFLINE) then noteHardFail(stop ~= nil) end
+		if not (res == NOT_IN_CHANNEL or res == 5 or res == TARGET_OFFLINE) then noteHardFail(stop ~= nil or isWyft(item.onName)) end
 		-- "not in that channel" although the game's list still shows ours: Net.Base gives the channel up (with a back-off)
 		if item.chan == "CHANNEL" and res == NOT_IN_CHANNEL and BaseMod.channelSent then BaseMod.channelSent(false, item.onName or W.CHANNEL, item.onName ~= nil) end
 	end
@@ -886,20 +889,39 @@ local lastBeaconState -- the state of the last channel beacon handed to the queu
 -- A queued D or X is replaced by the newer one, a queued Q is not doubled. Returns false
 -- when not on the network.
 function W.SendChannel(kind, ...)
-	if CHANNEL_KINDS[kind] and not W.OnNetwork() then W.Log("msg.unsent", "not-in-the-channel", nil, wordOf(kind)) end
-	if not CHANNEL_KINDS[kind] or not W.OnNetwork() then return false end
+	local own = W.OnNetwork()
+	if CHANNEL_KINDS[kind] and not own then W.Log("msg.unsent", "not-in-the-channel", nil, wordOf(kind)) end
+	if not CHANNEL_KINDS[kind] or not own and not (W.OnWyft and W.OnWyft()) then return false end
 	local slots = W.Mod("Net.ChannelSlots") -- (2.6.5: only drivers send on the channel)
 	if slots.maySend and not slots.maySend(kind, ...) then return false end
+	if not own then return W.CopyToWyft(kind, ...) end -- (our own channel is down: Wyft's alone)
 	local coalesce = COALESCE[kind] or "beacon"
 	local urgent = false
 	if kind == "D" then
 		local state = select(7, ...) -- the beacon's state field
 		urgent = lastBeaconState ~= nil and state ~= lastBeaconState
 		local queued = enqueue("CHANNEL", nil, kind, W.Encode(kind, ...), coalesce, nil, urgent)
-		if queued then lastBeaconState = state end -- (a dropped beacon never told its state)
+		if queued then
+			lastBeaconState = state -- (a dropped beacon never told its state)
+			W.CopyToWyft(kind, ...)
+		end
 		return queued
 	end
-	return enqueue("CHANNEL", nil, kind, W.Encode(kind, ...), coalesce)
+	local queued = enqueue("CHANNEL", nil, kind, W.Encode(kind, ...), coalesce)
+	if queued then W.CopyToWyft(kind, ...) end
+	return queued
+end
+
+-- The same message once on Wyft's channel (Net.Wyft), after ours.
+function W.CopyToWyft(kind, ...)
+	local args = { n = select("#", ...), ... }
+	local name = W.WyftCopyOn and W.WyftCopyOn(kind, args)
+	if not name then return false end
+	if kind == "D" and args[27] and args[27] ~= "" then -- (the place in Wyft's list, not in ours)
+		args = { n = args.n, unpack(args, 1, args.n) }
+		args[27] = tostring(select(2, W.WyftChannel()))
+	end
+	return enqueue("CHANNEL", nil, kind, W.Encode(kind, unpack(args, 1, args.n)), "wyft:" .. (COALESCE[kind] or "beacon"), nil, nil, nil, name)
 end
 
 -- One of Net.Channels' tests (B8 v2): her D on one channel name of ours, which may not be W.CHANNEL; it goes like any

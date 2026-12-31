@@ -1868,9 +1868,23 @@ end
 -- the tests' own allowance (CHK.TEST_MAX in CHK.TEST_WINDOW s), past an outage's rest, never past a hold (B5 v3). Mod.copyTo
 -- (Net.ChannelScale): the lower name her D's copies go to; a send there while no test runs is a copy. A D
 -- dropped here marks her row dirty.
+local wyftUntil, wyftHold = 0, CHK.HOLD
+-- Net.Transport: the game throttled a message on Wyft's channel: nothing goes there for a while, longer each time. Ours go on.
+function Mod.wyftThrottled()
+	local t = now()
+	if t - wyftUntil > CHK.HOLD_RESET then wyftHold = CHK.HOLD end
+	wyftUntil = t + wyftHold
+	wyftHold = math.min(wyftHold * 2, CHK.HOLD_MAX)
+end
 function Mod.mayTransmit(kind, test, name)
 	if not W.CHANNEL_CYCLE_ON then return true end
 	local t = now()
+	if W.IsWyftChannel and W.IsWyftChannel(name) then -- (Net.Wyft: the same minute's budget, with two places left for ours; no word on ours)
+		if kind ~= "X" and (t < holdUntil or t < wyftUntil or prune(t) >= CHK.PER_MIN - 2) then return false end
+		prune(t)
+		sentAt[#sentAt + 1] = t
+		return true
+	end
 	if kind == "X" then
 		prune(t)
 		sentAt[#sentAt + 1] = t

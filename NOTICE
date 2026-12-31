@@ -9,6 +9,9 @@ Both come without any warranty.
 Polestar (localisation code in Core/Locale.lua, the layout of Locales/, and the dock coordinates in Core/Places.lua):
 Copyright (c) 2026 The Polestar authors. GNU General Public License, version 3. Adapted for Wuber; each file's header says what changed.
 
+Wyft (Net/Wyft.lua): made from Net/Listen.lua of Wyft 1.0.10 by tidewarden (https://github.com/tidewarden/Wyft), itself a modified
+version of Wuber. GNU General Public License, version 3. Changed for Warmo.
+
 Wuber's logo, art and sound files are not included.
 
 World of Warcraft and related names are trademarks of Blizzard Entertainment, Inc. This is a fan-made addon, not made, endorsed or

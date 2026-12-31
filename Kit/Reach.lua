@@ -161,6 +161,12 @@ local function decide(f)
 			add("echo", "bad", L["Your messages aren't getting through"], L["Wuber is trying the next channel name: wait about 1 min."])
 		end
 	end
+	-- (Net.Wyft: our own channel fails and Wyft's works: its riders do see us)
+	local last = cands[#cands]
+	if f.wyft and last and (last.key == "rest" or last.key == "limit" or last.key == "refused" or last.key == "notjoined" or last.key == "echo") then
+		last.key, last.level, last.line = "wyft", "warn", "Only riders on Wyft can see you"
+		last.todo = "Wyft's channel works. Warmo keeps trying the main one."
+	end
 	-- 13 (2.9.8) others on this server say another realm type than the driver picked: the last one, riders do see the driver (the
 	-- beacon leaves the pick out, Net.Beacons)
 	if f.saidType then
@@ -272,6 +278,7 @@ local function readFacts(t)
 	if f.echoLive then f.echoOn = live elseif W.CHANNEL_OLD_ON and try(C.aliveFor, "WuberNet") == true then f.echoOn = "WuberNet" end
 	f.limit = try(C.atLimit) == true
 	f.shutOut = try(Sl.shutOut) == true
+	f.wyft = try(W.WyftAlive) == true
 	f.combat = try(W.InCombat) == true
 	f.doubt = (N(st.inDoubt) or 0) > 0
 	f.resting, f.paused24 = st.resting == true, st.paused == true

@@ -336,6 +336,11 @@ BeaconsMod.scaleHeard = function(d, f, via)
 	-- name heard before; it names its place as a whisper does)
 	if via == "CHANNEL" and not d.viaComm then
 		local l = SlotsMod.lastChan and SlotsMod.lastChan()
+		if l and W.IsWyftChannel and W.IsWyftChannel(l) then -- (no place of our walk; heard there all the same)
+			d.chanAt, d.chanName, d.chanOn = d.heard, d.chanName or l, d.chanOn or {}
+			d.chanOn[l] = { at = d.heard, rides = BeaconsMod.Riding(d) }
+			return
+		end
 		local i = l and SlotsMod.placeOf and SlotsMod.placeOf(l)
 		d.chanAt, d.chanPlace, d.chanName = d.heard, i, l
 		-- (2.9.9, Net.Beacons RidesHere: each name with when, and whether that D told of a ride on the way)
@@ -351,18 +356,22 @@ BeaconsMod.scaleHeard = function(d, f, via)
 		return
 	end
 	local i = (f[27] or ""):match("^%d+$") and tonumber(f[27]) or nil
-	if SlotsMod.on and SlotsMod.on() then d.speaksOn = i or false end -- (2.9.9: false: on none, their own words do not come back)
+	local wyft = W.WyftDriver ~= nil and W.WyftDriver(f[11])
+	if SlotsMod.on and SlotsMod.on() then d.speaksOn = not wyft and i or false end -- (2.9.9: false: on none, their own words do not come back)
 	-- (a whispered D names a place only from a driver this client asked this session: a stranger's unasked D, three of
 	-- them saying the same empty name, must not outvote her own drivers)
 	-- (the community's D comes here too and is not held to that)
 	local fb = BaseMod.fb
 	if via == "WHISPER" and (type(fb) ~= "table" or type(fb.qAt) ~= "table" or not fb.qAt[d.key]) then return end
+	if i and wyft then return W.WyftNamed(d.key, i) end
 	if i and SlotsMod.noteNamed then SlotsMod.noteNamed(d.key, i) end
 end
 
 -- The ring layer's expiry pass: a row last heard on a name of the walk lives K.TTL s since then (false: today's rule).
 function Mod.lives(d, t)
-	if type(d) ~= "table" or not d.chanAt or not d.chanPlace then return false end -- (WuberNet: no place, today's rule)
+	local wyft = false
+	for n in pairs(type(d) == "table" and d.chanOn or {}) do wyft = wyft or W.IsWyftChannel ~= nil and W.IsWyftChannel(n) end
+	if type(d) ~= "table" or not d.chanAt or not (d.chanPlace or wyft) then return false end -- (WuberNet: no place, today's rule)
 	if not (SlotsMod.on and SlotsMod.on()) then return false end
 	if t - d.chanAt > K.TTL then return false end
 	-- (v2: once this client has left the name the row was heard on, K.AFTER_LEAVE s more at most; 2.9.11: a driver heard on

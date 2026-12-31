@@ -4,6 +4,13 @@ Warmo is a modified version of **Wuber 3.0.3** by Anita Lift (https://github.com
 Both are under the GNU General Public License, version 3 only (see `LICENSE`). Warmo is not made or endorsed by Wuber's author.
 It speaks Wuber's network, so everybody on it can see and book each other. Run only one of them.
 
+## 1.0.1 (31 December 2026)
+- New: `Net/Wyft.lua`, after Wyft 1.0.10's `Net/Listen.lua` (https://github.com/tidewarden/Wyft, GPL-3.0). Warmo also joins Wyft's own
+  channels (WyftRide, WyftLift...), one at a time, hears the drivers there and says there what it says on Wuber's. Prefix, protocol and
+  Wuber's channels are unchanged. What goes out there counts in the same limit per minute, with two places kept for Wuber's.
+- If Wuber's channels let you in nowhere, Wyft's carries on alone, and the Drive tab says that only riders on Wyft see you.
+- A place that a Wyft driver names by whisper is read as a place in Wyft's list, not in Wuber's.
+
 ## 1.0.0 (31 December 2026)
 - The first public release. The same code as 0.2.7.
 
