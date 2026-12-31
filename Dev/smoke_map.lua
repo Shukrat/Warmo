@@ -39,7 +39,7 @@ on = pins()
 local a, b = on[1], on[2]
 check(#on == 2, "two places, two pins")
 if a and b then
-	check(math.abs(a.px - b.px) >= 33.4 or math.abs(a.py - b.py) >= 39.4, "Ratchet and the Crossroads don't lie on each other")
+	check(math.abs(a.px - b.px) >= 45.4 or math.abs(a.py - b.py) >= 47.4, "Ratchet and the Crossroads don't lie on each other")
 	if a.group.place ~= "Ratchet" then a, b = b, a end
 	check(a.count:GetText() == "2" and a.fare:GetText() == "1g", "Ratchet: 2 drivers, the lowest fare")
 end

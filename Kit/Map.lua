@@ -15,7 +15,7 @@ local C, L = K.C, W.L
 local M = { pins = {}, tags = {} }
 W.Map = M
 
-local PIN, FOOT = 26, 14          -- a pin, and the fare under it
+local PIN, FOOT = 26, 22          -- a pin, and the room under it: the fare, clear of the glow of the next pin
 local EVERY = 0.5                 -- s: a change among the drivers shows after this at the latest
 local ICON = "Interface\\AddOns\\Warmo\\Media\\icon"
 local GLOW = { 0.72, 0.42, 1, 0.9 }
@@ -242,7 +242,7 @@ end
 
 -- Pins of near places are pushed apart, each half of the overlap, the way that needs less: every one can be read and clicked.
 local function spread(n, size)
-	local dx, dy = size + 8, size + FOOT
+	local dx, dy = size + 20, size + FOOT -- (two fares side by side)
 	for _ = 1, 16 do
 		local moved = false
 		for i = 1, n - 1 do
@@ -449,14 +449,16 @@ local function flight(map)
 			end
 		end
 		if r then
-			full[#full + 1] = r
 			local name = W.Str(TaxiNodeName and TaxiNodeName(i))
 			local key = name and placeKey(name)
 			if key and by[key] then
 				local kind = TaxiNodeGetType and W.Str(TaxiNodeGetType(i)) or ""
 				hits[#hits + 1] = { r = r, g = by[key], far = kind == "DISTANT" or kind == "NONE" }
 				by[key] = nil -- (a place with two flight points: one fare)
+				local cx, cy = (r[1] + r[2]) / 2, (r[3] + r[4]) / 2 -- (its ring is kept free as well)
+				r[1], r[2], r[3], r[4] = math.min(r[1], cx - 14), math.max(r[2], cx + 14), math.min(r[3], cy - 14), math.max(r[4], cy + 14)
 			end
+			full[#full + 1] = r
 		end
 	end
 	if #hits == 0 then return putAway(1) end
@@ -476,7 +478,7 @@ local function flight(map)
 		local r, cx, cy = e.r, (e.r[1] + e.r[2]) / 2, (e.r[3] + e.r[4]) / 2
 		local at
 		for step = 0, 3 do
-			local d = 5 + step * 10
+			local d = 2 + step * 10
 			for _, c in ipairs({ { r[2] + d, cy - TAG / 2 }, { r[1] - d - w, cy - TAG / 2 }, { cx - w / 2, r[4] + d }, { cx - w / 2, r[3] - d - TAG },
 				{ r[2] + d, r[4] }, { r[2] + d, r[3] - TAG }, { r[1] - d - w, r[4] }, { r[1] - d - w, r[3] - TAG } }) do
 				local box = { c[1], c[1] + w, c[2], c[2] + TAG }
