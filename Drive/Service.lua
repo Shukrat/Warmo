@@ -1338,7 +1338,7 @@ function DR.ClearTakeTurns()
 	for k in pairs(crewTurns) do crewTurns[k] = nil end
 end
 
--- (2.9.1) WUBER HOUR (16:20-17:19 realm time, 67s cap, half-price BALLER):
+-- (2.9.1) WUBER HOUR (16:20-17:19 realm time, 67s cap):
 -- Opted in today iff (ch.wuberHourAuto or ch.wuberHourJoinDay == realmDay) and ch.wuberHourSkipDay ~= realmDay.
 -- Raid mode never discounts or awards WUBER HOUR. Crew windows follow their captain's CFG field 17.
 local crewWuberHour = {} -- [captain key] = true: that captain's CFG said active

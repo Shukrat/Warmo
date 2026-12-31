@@ -22,8 +22,8 @@
 --     bestHour, helpers, riders } | nil } or nil without saved data. Month boundaries in local time.
 --   (2.6.0, the weekly recap) WrappedMod.Week(at) -> the week holding `at` (Monday 00:00 to the next Monday 00:00,
 --     local time): { key ("2026-11-30", its Monday), from, to, rides, saved (seconds), about, topDriver, topDriverN,
---     medals (names of the medals earned that week, oldest first), summons (payments the earnings log took),
---     riders (different riders among them), gold (copper taken), empty (true: no ride, medal or summon) } or nil without saved data.
+--     summons (payments the earnings log took),
+--     riders (different riders among them), gold (copper taken), empty (true: no ride or summon) } or nil without saved data.
 --     WeekRange(at) -> that week's first second and the next week's; WeekKey(at) -> its key.
 --   (3.0.0) WrappedMod.Due() -> year, month, recap: the month whose card is due now (the month before, in the first 10
 --     days of a month, 3 rides or more, not seen yet), else nil. Months() -> the last 6 months with rides or driving, newest
@@ -336,14 +336,13 @@ function Mod.WeekKey(at)
 	return ok and type(k) == "string" and k or nil
 end
 
--- One week's recap (see the header). Reads only what Wuber already keeps: the trips, the medals' earn times and the
--- earnings log.
+-- One week's recap (see the header). Reads only what Wuber already keeps: the trips and the earnings log.
 function Mod.Week(at)
 	if type(W.db) ~= "table" then return nil end
 	local a, b = weekRange(at)
 	if not a then return nil end
 	local list = tripsIn(type(W.db.rides) == "table" and W.db.rides or {}, a, b)
-	local out = { key = Mod.WeekKey(a), from = a, to = b, rides = #list, saved = 0, about = false, medals = {}, summons = 0, riders = 0, gold = 0 }
+	local out = { key = Mod.WeekKey(a), from = a, to = b, rides = #list, saved = 0, about = false, summons = 0, riders = 0, gold = 0 }
 	local driverN, driverName = {}, {}
 	for _, t in ipairs(list) do
 		local saved = num(t.saved) or 0
@@ -360,24 +359,8 @@ function Mod.Week(at)
 	local td, tn = top(driverN)
 	out.topDriver = td and driverName[td] and (W.Short and W.Short(driverName[td]) or driverName[td]) or nil
 	out.topDriverN = tn
-	-- the medals earned that week (W.db.milestones[id] = when; 0 = caught up with unknown date, ignored), oldest first
-	local got = {}
-	if type(W.db.milestones) == "table" then
-		for id, stamp in pairs(W.db.milestones) do
-			stamp = num(stamp)
-			if stamp and stamp > 0 and stamp >= a and stamp < b then got[#got + 1] = { id = id, at = stamp } end
-		end
-	end
-	table.sort(got, function(x, y)
-		if x.at ~= y.at then return x.at < y.at end
-		return tostring(x.id) < tostring(y.id)
-	end)
-	for _, g in ipairs(got) do
-		local info = type(W.MilestoneInfo) == "function" and W.MilestoneInfo(g.id) or nil
-		if type(info) == "table" and type(info.name) == "string" then out.medals[#out.medals + 1] = info.name end
-	end
 	local dr = driverMonth(a, b)
 	if dr then out.summons, out.riders, out.gold = dr.rides, dr.riders, dr.gold end
-	out.empty = out.rides == 0 and #out.medals == 0 and out.summons == 0
+	out.empty = out.rides == 0 and out.summons == 0
 	return out
 end

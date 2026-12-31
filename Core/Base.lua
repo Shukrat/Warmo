@@ -7,7 +7,7 @@
 --   W.SCROLL_HOP_ON, W.MANY_DRIVERS_ON, W.FOUNDER_RULESET, W.SERVER_TYPES, W.RulesetOf, W.Ruleset, W.NamedRuleset, W.ServerId, W.SetRuleset, W.RulesetChosen, W.RulesetSource, W.RulesetKnown, W.RulesetDoubt, W.RulesetSure, W.OnFounderRuleset, W.SaveCharFacts, W.SEEDS, W.SEED_FOUNDERS, W.SeedList,
 --   W.IsSeed, W.PIONEERS, W.PIONEER_NO, W.PIONEER_PLACES, W.PIONEER_LEFT, W.PioneerKind, W.PioneerNo, W.IsPioneer, W.AnyPioneers, W.PioneerNames, W.Plain, W.Str, W.Num, W.DEFAULTS,
 --   W.CHAR_DEFAULTS, W.InitDB, W.Char, W.Advanced, W.SetAdvanced, W.XMAS_HAT_TEX, W.IsXmasDay, W.XmasPreview, W.SetXmasPreview, W.XmasHatOn,
---   W.BALLER_HOUR_TIP, W.WUBER_HOUR_PRICE, W.BallerTipFor, W.RealmClock, W.RealmDay, W.WuberHourWindow, W.WuberHourHeard, W.CheckWuberHour
+--   W.WUBER_HOUR_PRICE, W.RealmClock, W.RealmDay, W.WuberHourWindow, W.WuberHourHeard, W.CheckWuberHour
 -- Internals: (none)
 -- Uses: (none)
 -- Later: (none)
@@ -890,19 +890,12 @@ W.DEFAULTS = {
 	-- round two (every change fires "SETTINGS" with the key)
 	fx = "full",            -- effects: "full", "light" or "off"
 	plates = true,          -- crowns and badges over heads (nameplates)
-	ballerShades = true,    -- "Show my BALLER shades": the Gold Aviator Shades over your own head (and sent to others)
-	ballerOthers = true,    -- (2.8.2) "Show shades on other players"
 	xmasHat = true,         -- (2.9.0) "Christmas hat": Santa hat over Wuber players' heads on 24 & 25 Dec
 	timeValue = 100000,     -- "My time is worth": copper per hour (10g/h; slider 1g..100g)
 	bookMaxGold = 10,       -- "Most I'll pay for a one-click ride": gold (1g..20g, default 10g)
 	favs = {},              -- favourite drivers: favs[driverKey] = true (W.ToggleFav)
 	watch = {},             -- "tell me when a driver to X comes online": watch[destKey] = true
 	hidden = {},            -- hidden drivers: hidden[driverKey] = true (W.HideDriver)
-	milestones = {},        -- earned milestones: milestones[id] = time() (0 when backfilled) (W.CheckMilestones)
-	milestonesFor = nil,    -- (2.6.0) "2.6.0" once the milestones old trips earned were marked silently (W.InitDB)
-	milestonesRepaired = nil, -- (2.6.1) "2.6.1" once 2.6.0 login-stamped medals were repaired (W.InitDB)
-	clicker = nil,          -- (2.6.0) { all = portal clicks }: the Clicker medals (W.AddClick)
-	clickMedalsFor = nil,   -- (3.0.0) "3.0.0" once the Clicker medals of clicks made before were marked silently (W.InitDB)
 	toastAt = {},           -- toast rate limits: toastAt[what] = time() of the last one
 	coach = false,          -- true once the first-open coach marks were seen or skipped
 	autoAccept = true,      -- accept the booked driver's group invite for you (W.Try "accept")
@@ -943,20 +936,7 @@ W.DEFAULTS = {
 	glass = 20,             -- (2.9.1) "Glass": 0..40 percent of a living skin's backdrop through the cards' fills (T.GlassPercent); none in other looks
 }
 
--- 2.8.1 BALLER MODE: flat +5g tip (copper), the Gold Aviator Shades after a paid BALLER ride (2.8.2: 3 days of real
--- time, for every character on the account: W.db.ballerShadesUntil), and asset paths.
-W.BALLER_TIP = 50000
-W.BALLER_HOUR_TIP = 25000 -- 2.9.1 WUBER HOUR: half-price BALLER tip (2g 50s)
 W.WUBER_HOUR_PRICE = 6700 -- 2.9.1 WUBER HOUR: fare cap (67s)
--- 2.9.1: BALLER tip due for a ride or customer record (2.5g when locked to WUBER HOUR unless an older rider sent 5g; 5g otherwise).
-function W.BallerTipFor(r)
-	if type(r) == "table" and type(r.raw) == "table" then r = r.raw end
-	if type(r) == "table" and r.wuberHour == true then
-		return tonumber(r.ballerTip) or W.BALLER_HOUR_TIP or 25000
-	end
-	return W.BALLER_TIP or 50000
-end
-
 -- 2.9.1 WUBER HOUR realm clock: reads realm time strictly from GetGameTime() (mins = h*60 + m),
 -- and computes realmDay from GetServerTime() + 15-min-rounded UTC offset (never trusting PC time()).
 -- Returns mins (0..1439), realmDay (integer or nil), secInMin (0..59 or nil).
@@ -1034,10 +1014,6 @@ function W.CheckWuberHour()
 	if W.Fire then W.Fire("WUBER_HOUR_CHANGED", old, now) end
 	return true
 end
-W.BALLER_SHADES_SECS = 3 * 86400
-W.BALLER_SHADES_EVERY = 1200 -- s: the shades still worn are told to the channel at most this often (Net.Rides, kind U "4")
-W.BALLER_BADGE_TEX = "Interface\\AddOns\\Warmo\\Media\\badge_baller_silver"
-W.BALLER_SHADES_TEX = "Interface\\AddOns\\Warmo\\Media\\fx\\baller_shades"
 W.XMAS_HAT_TEX = "Interface\\AddOns\\Warmo\\Media\\fx\\xmas_hat"
 
 -- 2.9.0 Christmas hat: server time decides 24 & 25 Dec (falls back to local date if server time is missing),
@@ -1152,37 +1128,6 @@ local function totalsUsable(t)
 	return type(t) == "table" and type(t.drivers) == "table" and type(t.places) == "table"
 end
 
--- (2.6.1) One-time repair for profiles that ran 2.6.0's catch-up (which stamped old medals with the login clock):
--- a medal's date becomes 0 (earned, date unknown) when no saved paid ride ended shortly before it. Clicker medals
--- (earned by portal clicks, not rides) and medals older than the 100-ride history cap are left untouched.
-local CLICK_MEDALS = { click1 = 1, click10 = 10, click50 = 50 }
-local function repairMilestoneStamps(db)
-	local rides = type(db.rides) == "table" and db.rides or {}
-	local capped, oldestAt = #rides >= 100, nil
-	for i = 1, #rides do
-		local at = type(rides[i]) == "table" and tonumber(rides[i].at) or nil
-		if at and (not oldestAt or at < oldestAt) then oldestAt = at end
-	end
-	for id, stamp in pairs(db.milestones) do
-		if type(stamp) == "number" and stamp > 0 and not CLICK_MEDALS[id] then
-			if not (capped and oldestAt and stamp < oldestAt) then
-				local nearRide = false
-				for i = 1, #rides do
-					local t = rides[i]
-					if type(t) == "table" and not t.unpaid then
-						local at = tonumber(t.at)
-						if at and stamp >= at - 60 and stamp <= at + 300 then
-							nearRide = true
-							break
-						end
-					end
-				end
-				if not nearRide then db.milestones[id] = 0 end
-			end
-		end
-	end
-end
-
 function W.InitDB()
 	if type(WarmoDB) ~= "table" then
 		local function copy(t)
@@ -1198,20 +1143,21 @@ function W.InitDB()
 	local db = WarmoDB
 	local had = next(db) ~= nil -- saved data from before this load
 	fill(db, W.DEFAULTS)
-	for _, k in ipairs({ "chars", "rides", "favs", "watch", "hidden", "milestones", "toastAt", "blockedBuild", "directory", "tipsSeen", "feedback", "serverRuleset", "serverRulesetChosen", "serverRulesetHeard", "realmAsked", "vigProofs" }) do
+	for _, k in ipairs({ "chars", "rides", "favs", "watch", "hidden", "toastAt", "blockedBuild", "directory", "tipsSeen", "feedback", "serverRuleset", "serverRulesetChosen", "serverRulesetHeard", "realmAsked", "vigProofs" }) do
 		if type(db[k]) ~= "table" then db[k] = {} end
 	end
-	-- (0.2.6) what GLOW UP and the day streaks had saved goes, also where it was just copied from Wuber
-	db.glowMine, db.glowOthers, db.glowMedalsFor = nil, nil, nil
-	for _, id in ipairs({ "streak3", "streak7", "firstlight", "supernova" }) do db.milestones[id] = nil end
+	-- (0.2.6) what GLOW UP, the day streaks, BALLER MODE and the medals had saved goes, also where it was just copied from Wuber
+	for _, k in ipairs({ "glowMine", "glowOthers", "glowMedalsFor", "ballerShades", "ballerOthers", "ballerShadesUntil", "ballerShadesRide",
+		"ballerBadge", "ballerRides", "ballerHeard", "milestones", "milestonesFor", "milestonesRepaired", "clicker", "clickMedalsFor",
+		"driveMedalsFor", "tierSeen" }) do db[k] = nil end
 	for _, c in pairs(db.chars) do if type(c) == "table" then c.glow = nil end end
-	if type(db.totals) == "table" then db.totals.streak, db.totals.bestStreak, db.totals.lastDay = nil, nil, nil end
+	if type(db.totals) == "table" then
+		for _, k in ipairs({ "streak", "bestStreak", "lastDay", "nightOwl", "satDay", "weekend", "wuberHour" }) do db.totals[k] = nil end
+	end
 	if type(db.advertOnline) ~= "boolean" then db.advertOnline = true end
 	if not FX_LEVELS[db.fx] then db.fx = "full" end
 	if not THEME_IDS[db.theme] then db.theme = "classic" end
 	if type(db.plates) ~= "boolean" then db.plates = true end
-	if type(db.ballerShades) ~= "boolean" then db.ballerShades = true end
-	if type(db.ballerOthers) ~= "boolean" then db.ballerOthers = true end
 	if type(db.xmasHat) ~= "boolean" then db.xmasHat = true end
 	if not had then
 		db.coach = true
@@ -1243,38 +1189,16 @@ function W.InitDB()
 	if not gl or gl ~= gl then gl = 20 end
 	db.glass = math.max(0, math.min(40, math.floor(gl + 0.5)))
 	W.db = db
-	if W.ListMedals then W.ListMedals() end
-	-- first load with this version: lifetime totals from the saved trips, and the
-	-- milestones those trips already earned, marked without any celebration
+	-- first load with this version: lifetime totals from the saved trips
 	if not db.progressReady then
 		db.progressReady = true
 		if not totalsUsable(db.totals) then W.RebuildTotals() end
-		if W.CheckMilestones then W.CheckMilestones(true) end
 	elseif not totalsUsable(db.totals) then
 		W.RebuildTotals()
 	elseif not db.totals.paidOnly and #db.rides < 100 then
 		-- totals from an older version counted unpaid rides; every trip is still saved (fewer than 100), so count again
 		if db.totalsOld == nil then db.totalsOld = db.totals end -- kept so the owner can restore the old counts in one line
 		W.RebuildTotals()
-	end
-	-- (2.6.0) the first load with the place milestones: the ones old trips already earned are
-	-- marked once, silently (no card, no toast, no sound), so an update never brings a flood of celebrations; a
-	-- milestone earned after this is celebrated as usual. Nothing else in the saved data changes.
-	local had260 = db.milestonesFor == "2.6.0"
-	if not had260 then
-		db.milestonesFor = "2.6.0"
-		if W.CheckMilestones then W.CheckMilestones(true) end
-	end
-	-- (3.0.0) these medals count every portal click now: the ones already reached are marked without any celebration
-	if db.clickMedalsFor ~= "3.0.0" then
-		db.clickMedalsFor = "3.0.0"
-		for id, need in pairs(CLICK_MEDALS) do
-			if W.ClickTotal and W.ClickTotal() >= need and not db.milestones[id] then db.milestones[id] = 0 end
-		end
-	end
-	if db.milestonesRepaired ~= "2.6.1" then
-		if had260 then repairMilestoneStamps(db) end
-		db.milestonesRepaired = "2.6.1"
 	end
 	-- (2.6.3) "Heard in chat" sellers shown by default when no Wuber driver is open: switch on once for everyone.
 	if db.heardSellersFor ~= "2.6.3" then

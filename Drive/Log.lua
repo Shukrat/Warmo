@@ -9,7 +9,7 @@
 --   DR.CountAuto, DR.CountWrong, DR.AutoRecord, DR.AutoRecordText,
 --   DR.CountRide (a full fare from a rider who left the group a moment ago: Drive.Queue's applyPaid),
 --   DR.LogGuildLanded (3.0.0: the 0g line of a guild ride known as one only after landing: Drive.Book),
---   DR.LogRating, DR.RatingSummary, DR.MedalStats, DR.LogThankYou, DR.HearThank, DR.RecentThanks,
+--   DR.LogRating, DR.RatingSummary, DR.LogThankYou, DR.HearThank, DR.RecentThanks,
 --   DR.MoreGold (3.0.0: the lines that hold more gold for a ride another line began), DR.RiderLines, DR.RiderKeys, DR.RidesCut,
 --   DR.LogRewritten (3.0.2),
 --   DR.RidesEdits (2.8.2: how many rides lines were rewritten in place, for Core.Wrapped's memory)
@@ -216,11 +216,8 @@ end
 
 local function copperOf(v) return math.max(0, math.floor(tonumber(v) or 0)) end
 
-local medalVer, medalCache = 0, nil
 local mine = false -- (this file says DRIVE_LOG itself: what it changed in place is counted, ridesEdits)
 local function changed()
-	medalVer = medalVer + 1
-	medalCache = nil
 	mine = true
 	W.Fire("DRIVE_LOG")
 	mine = false
@@ -252,12 +249,11 @@ function DR.LogRide(copper, name, how, price, mark)
 	price = copperOf(price)
 	push(l.rides, marked(table.concat({ now(), copper, field(name, 40), field(destNow(), 40), how == "m" and "m" or "t", price }, ","), mark), MAX_LINES.rides, "ridesN")
 	changed()
-	if copper > 0 and W.CheckMilestones then W.Safe("milestones", W.CheckMilestones) end
 end
 
 -- (2.8.2) A guild ride on the house (c.guildHouse, "Guild rides on the house"): ONE rides line for the whole ride,
 -- "time,copper,name,dest,g,0" (how g: a guild ride, the fare 0, so all gold on it is a tip). Written with 0g when
--- the rider lands; a trade on the ride (a tip, BALLER MODE's +5g) rewrites that line's gold instead of adding a
+-- the rider lands; a trade on the ride (a tip) rewrites that line's gold instead of adding a
 -- second ride. The lifetime and session ride counts take the ride once. Returns whether it wrote.
 local GUILD_LOOK = 200 -- how far back the line is looked for when a tip comes (a busy shift writes far fewer)
 local ridesEdits = 0 -- (lines rewritten in place: the log's length and ends stay, Core.Wrapped's memory asks this)
@@ -330,7 +326,6 @@ function DR.LogRating(rideId, buyer, stars)
 	end
 	push(list, table.concat({ now(), stars, rideId, who }, ","), MAX_LINES.ratings)
 	changed()
-	if stars >= 5 and W.CheckMilestones then W.Safe("milestones", W.CheckMilestones) end
 	return true
 end
 
@@ -636,7 +631,7 @@ local counted = setmetatable({}, { __mode = "k" })
 local handPaid = setmetatable({}, { __mode = "k" })
 
 -- This character's first fare: gold this window took in a trade, by a driver without a title yet. Kept for its card (DR.FirstFareNews,
--- Drive.Rank). Before the ride is counted below: the medal of that ride waits behind the card, not in front of it.
+-- Drive.Rank). Before the ride is counted below.
 W.Listen("DRIVE_PAID", function(name, copper, _, _, mine, how)
 	copper = W.Num(copper) or 0
 	if not mine or how == "m" or copper <= 0 or DR.Role() ~= "driver" then return end -- (a clicker who takes the gold drives nobody)
@@ -704,10 +699,6 @@ W.Listen("DRIVE_PAID", function(name, copper, tip, cashierKey, mine, how, price)
 	elseif mine and c and c.guildHouse and not byHand then
 		logGuildRide(c, copper) -- (2.8.2) a tip on a guild ride: the ride's one line, its gold raised
 	elseif mine then
-		if c and c.wuberHour == true and not c.crewRide and (not DR.Mode or DR.Mode() ~= "raid") and (copper > 0 or (tonumber(c.paid) or 0) > 0) then
-			local l = log()
-			if l then l.wuberHour = true; medalCache = nil end
-		end
 		DR.LogRide(copper, (c and c.name) or name, byHand and "m" or "t", price, mark)
 	else
 		DR.LogTeamRide(copper, (c and c.name) or name, cashierKey, payee, mark)
@@ -755,14 +746,6 @@ local function countRide(c)
 	if cashier == nil or cashier == me then
 		local st = stats()
 		if st then st.rides = st.rides + 1 end
-		if c.wuberHour == true and (not DR.Mode or DR.Mode() ~= "raid") then
-			local l = log()
-			if l and not l.wuberHour then
-				l.wuberHour = true
-				medalCache = nil
-				if W.CheckMilestones then W.Safe("milestones", W.CheckMilestones) end
-			end
-		end
 	end
 	changed()
 end
@@ -1708,7 +1691,7 @@ W.Listen("DRIVE_LOG", function() recentKept = {} end)
 -- (3.0.2) The lines were put in another order or some went from the middle (Drive.Core merges the old addon's log): nothing kept holds. The
 -- ends of the lists do not always tell it: a doubled line that goes and an older one that comes leave length and last line as they were.
 function DR.LogRewritten()
-	ridesEdits, medalVer = ridesEdits + 1, medalVer + 1
+	ridesEdits = ridesEdits + 1
 	recentKept = {}
 end
 
@@ -1919,154 +1902,6 @@ local function prune(map)
 	for i = 1, #keys - MAX_HOURS do map[keys[i]] = nil end
 end
 
-local function serverTzOffset()
-	local fn = rawget(_G, "GetGameTime")
-	if type(fn) ~= "function" or type(date) ~= "function" then return 0 end
-	local ok, sh, sm = pcall(fn)
-	sh, sm = tonumber(sh), tonumber(sm)
-	if not (ok and sh and sm) then return 0 end
-	local t = now()
-	local lh, lm = tonumber(date("%H", t)), tonumber(date("%M", t))
-	if not (lh and lm) then return 0 end
-	local diff = ((sh * 60 + sm) - (lh * 60 + lm)) % 1440
-	if diff > 720 then diff = diff - 1440 end
-	return diff * 60
-end
-
-local function openCount(open)
-	if type(open) ~= "table" then return 0 end
-	local n = 0
-	for _, v in pairs(open) do if (tonumber(v) or 0) > 0 then n = n + 1 end end
-	return n
-end
-
--- (2.6.4, step 06a) Driver medal stats read from the account's own log (nothing sent).
-local function noFacts()
-	return { paidRides = 0, hasShift = false, maxShift = 0, hasTip = false, fiveStars = false,
-		riders = 0, nightShift = false, farPost = false, places = 0, rushHour = false }
-end
-local function gaveFive(ratings)
-	for _, line in ipairs(ratings) do
-		local s = type(line) == "string" and tonumber(line:match("^[^,]+,([^,]+),"))
-		if s and s >= 5 then return true end
-	end
-	return false
-end
--- (3.0.2) What the log's rides say is kept (facts), and only new lines are read: this is asked at every payment.
-local facts = { mark = {} }
-local function medalStats()
-	local l = log()
-	if not l then return noFacts() end
-	local rides = type(l.rides) == "table" and l.rides or {}
-	local ratings = type(l.ratings) == "table" and l.ratings or {}
-	local sh = type(l.shift) == "table" and l.shift or nil
-	local shStart = sh and tonumber(sh.start) or nil
-	local shStop = shStart and tonumber(sh.stop) or nil
-	local offset = serverTzOffset()
-	local ridesN, lastRide = #rides, rides[#rides]
-	local ratingsN, lastRating = #ratings, ratings[#ratings]
-	local c = medalCache
-	if c and c.l == l and c.ver == medalVer and c.ridesN == ridesN and c.lastRide == lastRide
-		and c.ratingsN == ratingsN and c.lastRating == lastRating
-		and c.sh == sh and c.shStart == shStart and c.shStop == shStop and c.offset == offset
-		and (c.out.hasShift or c.openN == openCount(l.open)) then
-		return c.out
-	end
-	local goOn = DR.MoreGold()[rides]
-	local s, cut = chained("rides", rides)
-	local from, gone = readFrom(facts.mark, rides)
-	if gone ~= 0 or facts.redone ~= more.redone or facts.offset ~= offset then
-		facts.redone, facts.offset, from = more.redone, offset, 1
-		facts.out, facts.places, facts.hours, facts.times = noFacts(), {}, {}, {}
-	end
-	local out, places, times = facts.out, facts.places, facts.times
-	-- whether an older line of the same rider is a paid ride too
-	local function rodeBefore(idx)
-		local id = s.prev[cut + idx]
-		while id and id > cut do
-			local x = goOn[id - cut]
-			local copper = tonumber((tostring(rides[id - cut]):match("^%d+,(%d+),"))) or 0
-			if not (x and x.gold) and copper - (x and x.cover or 0) > 0 then return true end
-			id = s.prev[id]
-		end
-		return false
-	end
-	eachRide(rides, 0, function(at, copper, parts, more, idx)
-		if copper <= 0 then return end
-		if not out.hasTip and tipOf(copper, parts, more) > 0 then out.hasTip = true end
-		if more and more.gold then return end -- (its ride is counted)
-		out.paidRides = out.paidRides + 1
-		if not out.rushHour then times[#times + 1] = at end
-		local rname = parts[1]
-		if rname and rname ~= "" and W.Key(rname) and not rodeBefore(idx) then out.riders = out.riders + 1 end
-		local place = parts[2]
-		if place and place ~= "" and not places[place] then
-			places[place] = true
-			if not out.farPost and W.PlaceFamily then
-				local fam = W.PlaceFamily(place)
-				if fam ~= nil and fam ~= "city" then out.farPost = true end
-			end
-			local pk = W.PlaceKey and W.PlaceKey(place)
-			if pk and pk ~= "" and not places["key:" .. pk] then
-				places["key:" .. pk] = true
-				out.places = out.places + 1
-			end
-		end
-		if type(date) == "function" then
-			if not out.nightShift then
-				local h = hourOf(at + offset)
-				if h and h >= 0 and h < 5 then out.nightShift = true end
-			end
-			facts.hours[hourKey(at)] = true
-		end
-	end, nil, nil, from)
-	if not out.rushHour and #times >= 3 then
-		table.sort(times)
-		for i = 1, #times - 2 do
-			if times[i + 2] - times[i] <= 1200 then out.rushHour, facts.times = true, {} break end
-		end
-	end
-	local all = out
-	out = {}
-	for k, v in pairs(all) do out[k] = v end
-	-- the shift, and the hours the driver was open, are another answer every time
-	if shStart then
-		local shEnd = shStop or now()
-		eachRide(rides, shStart, function(at, copper, _, more)
-			if copper > 0 and at <= shEnd and not (more and more.gold) then out.maxShift = out.maxShift + 1 end
-		end)
-	end
-	out.hasShift = out.maxShift >= 1
-	if not out.hasShift and type(l.open) == "table" then
-		for hk in pairs(facts.hours) do
-			if (tonumber(l.open[hk]) or 0) > 0 then out.hasShift = true break end
-		end
-	end
-	out.fiveStars = gaveFive(ratings)
-	medalCache = {
-		l = l, ver = medalVer, ridesN = ridesN, lastRide = lastRide,
-		ratingsN = ratingsN, lastRating = lastRating,
-		sh = sh, shStart = shStart, shStop = shStop, offset = offset,
-		openN = out.hasShift and -1 or openCount(l.open), out = out,
-	}
-	return out
-end
-
--- The medal facts
--- (3.0.0) noRides: without what stands in the rides themselves, up to 10,000 lines read at every payment, once no medal needs them any more
-function DR.MedalStats(noRides)
-	local out
-	if noRides then
-		out = noFacts()
-		out.fiveStars = gaveFive(DR.Log().ratings)
-	else
-		out = medalStats()
-	end
-	local l = log()
-	out.wuberHour = type(l) == "table" and l.wuberHour == true or false
-	return out
-end
-
 -- What login does to the log (also for tests): old hours and lines over the caps go.
 function DR.LogPrune()
 	local l = log()
@@ -2079,11 +1914,4 @@ end
 W.OnLogin(function()
 	DR.LogPrune()
 	W.Every(5, DR.LogTick)
-	W.After(1, function()
-		local db = W.db
-		if type(db) == "table" and db.driveMedalsFor ~= "2.6.4" then
-			db.driveMedalsFor = "2.6.4"
-			if W.CheckMilestones then W.Safe("milestones", W.CheckMilestones, true) end
-		end
-	end)
 end)

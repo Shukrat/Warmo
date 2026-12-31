@@ -9,7 +9,7 @@
 --   DR.NewsShared
 -- Internals: heard, seal, CLAIM_AT, CLAIM_AGAIN, lastTitle, act
 -- Uses: (none)
--- Later: Net.Counts (clock, mostEver), Drive.Log (DR.DrivenSoFar; notes the first fare, before it counts the ride and its medal), Drive.Core (DR.IsCrewKey), Drive.Queue (DR.NeverRider, DR.customers), Core.Stats (W.RankOf, W.DayInfo) (all through the W / DR tables at run time)
+-- Later: Net.Counts (clock, mostEver), Drive.Log (DR.DrivenSoFar; notes the first fare, before it counts the ride), Drive.Core (DR.IsCrewKey), Drive.Queue (DR.NeverRider, DR.customers), Core.Stats (W.RankOf, W.DayInfo) (all through the W / DR tables at run time)
 -- Events: listens login, Listen DRIVE_RANK; fires DRIVE_RANK, DRIVE_NEWS (kind: "title" | "firstFare" (Drive.Log) | "claim": noted and ready
 --   to be shown)
 -- Standalone: no

@@ -584,12 +584,12 @@ end
 -- What plays for each name: the number of one of the game's own sounds. (Warmo: Wuber's sixteen sound files are not included; their licence
 -- is not stated. These are the numbers Wuber itself fell back to when the game would not play a file.)
 -- request: a rider asks this driver; yes: the driver said yes; ready: the summon is up; coin/tip: a fare paid; click: a button; wrong:
--- something did not work; lead: somebody in chat may want a ride; trade: the gold is in the trade window; milestone: a ride milestone;
+-- something did not work; lead: somebody in chat may want a ride; trade: the gold is in the trade window;
 -- open/close the bag sounds; found the ready check; alert (the driver's alerts) the raid warning; ping; invite: somebody
 -- joined the raid while driving; fare1..fare8: the rising run of fares.
 W.SOUND = {
 	request = 8960, yes = 8960, ready = 8959, coin = 120, tip = 888, click = 856, meal = 8960, served = 8960,
-	wrong = 847, baller = 888, hour = 8959, lead = 278769, trade = 39516, milestone = 888,
+	wrong = 847, hour = 8959, lead = 278769, trade = 39516,
 	open = 850, close = 851, ping = 3175, found = 8960, alert = 8959,
 	invite = (rawget(_G, "SOUNDKIT") or {}).IG_PLAYER_INVITE or 880,
 	fare1 = 856, fare2 = 841, fare3 = 850, fare4 = 851, fare5 = 3175, fare6 = 5274, fare7 = 8960, fare8 = 8959,

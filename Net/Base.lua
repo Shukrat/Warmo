@@ -156,10 +156,7 @@ W.NetKind("W", { channel = true, whisperToo = true }, lateHandler("Net.Bounty"))
 W.NetKind("L", {}, lateHandler("Drive.Rank"))         -- 2.4: landed, the rider's own arrival report (rider -> driver; an older Wuber drops it)
 W.NetKind("Y", {}, lateHandler("Drive.Queue"))        -- summon accepted report (rider -> driver; an older Wuber drops it)
 W.NetKind("J", {}, lateHandler("Drive.ScrollHop"))    -- 2.6.1: Scroll of Liminal Passage hop ask/accept/decline (Wuber-to-Wuber only)
-W.NetKind("U", { channel = true, whisperToo = true }, function(...)
-	local m = W.Mod("Net.Rides")
-	if m and type(m.heardBaller) == "function" then return m.heardBaller(...) end
-end) -- 2.8.1: BALLER MODE notice & over-head shades (old drivers drop unknown kind U)
+W.NetKind("U", { channel = true, whisperToo = true }, function() end) -- Wuber's BALLER MODE: Warmo has none, so it is heard and ignored
 W.NetKind("VG", { channel = true, whisperToo = true }, lateHandler("Net.Vig")) -- 2.9.6: the proof of a VIG mark (older ones drop it)
 -- S stages on the wire; "waiting" (an older word for portal) is sent as "portal"
 -- ("failed", 2.7.0, is no step of the ride: the summon did not go through; an older rider drops it)
