@@ -1,0 +1,23 @@
+# Builds the addon zip whenever a version tag like v0.3.42 is pushed, and attaches it to a GitHub release.
+# Once the .toc has "## X-Curse-Project-ID" and the repo has a CF_API_KEY
+# secret, the same run uploads it to CurseForge too.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: BigWigsMods/packager@v2

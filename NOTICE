@@ -1,0 +1,15 @@
+Warmo
+A modified version of Wuber 3.0.3 (https://github.com/WuberAddon/wuber), changed by Shuklock from December 2026 on.
+CHANGES.md lists the changes.
+
+Wuber: Copyright (c) 2026 Anita Lift. GNU General Public License, version 3 only (SPDX: GPL-3.0-only).
+Warmo's changes: Copyright (c) 2026 Shuklock. The same license. The full text is in LICENSE.
+Both come without any warranty.
+
+Polestar (localisation code in Core/Locale.lua, the layout of Locales/, and the dock coordinates in Core/Places.lua):
+Copyright (c) 2026 The Polestar authors. GNU General Public License, version 3. Adapted for Wuber; each file's header says what changed.
+
+Wuber's logo, art and sound files are not included.
+
+World of Warcraft and related names are trademarks of Blizzard Entertainment, Inc. This is a fan-made addon, not made, endorsed or
+supported by Blizzard.

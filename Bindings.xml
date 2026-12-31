@@ -1,0 +1,6 @@
+<Bindings>
+	<Binding name="WARMO_TOGGLE" category="BINDING_HEADER_WARMO">
+		if SlashCmdList and SlashCmdList["WARMO"] then SlashCmdList["WARMO"]("") end
+	</Binding>
+	<Binding name="CLICK WuberDriveButton:LeftButton" category="BINDING_HEADER_WARMO"/>
+</Bindings>

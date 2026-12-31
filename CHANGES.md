@@ -1,0 +1,35 @@
+# Warmo
+
+Warmo is a modified version of **Wuber 3.0.3** by Anita Lift (https://github.com/WuberAddon/wuber), changed in December 2026.
+Both are under the GNU General Public License, version 3 only (see `LICENSE`). Warmo is not made or endorsed by Wuber's author.
+It speaks Wuber's network, so everybody on it can see and book each other. Run only one of them.
+
+## 0.2.3 (31 December 2026)
+- The game's own sounds in place of Wuber's sound files.
+
+## 0.2.2 (31 December 2026)
+- Click a rider for more: next up, paid, free ride, not a rider, wrong invite, get the addon, block. Riders who left owing are listed.
+- A driver who says no comes with the next best one to book. Paying: what to type stands under the trade window, with a warning when it is not your driver.
+- Back: warlocks heard in chat, "Summon me" in a raid, running the rides for a warlock friend, the lowest price you take, the server type.
+- Clickers are called when a portal opens. Stopping shows what the shift brought.
+
+## 0.2.1 (31 December 2026)
+- Back on Drive: whether riders can see you, how many are looking, and what they ask for.
+
+## 0.2.0 (31 December 2026)
+- A new window in place of the phone: Ride, Drive, Crew and Gold round one orb, and a settings window of its own.
+  The orb is the big button. It invites, summons, whispers and opens the trade. It never accepts a trade: that click is yours.
+- Every rider shows the step they are on, with one button that whispers them the right line.
+- Each place keeps its own fare; the fares of other drivers near you are listed under Fare.
+- Removed: the phone, themes, maps and pins, badges, ranks, seasonal effects, Wuber Eats, Stowaways.
+
+## 0.1 (30 December 2026)
+- No VIG, no founder names, no built-in list of drivers who are asked first.
+- Gifts: a small gift for the rider with the fare, told in the driver's note.
+  It is split off your stack by itself; you pick how many each rider gets.
+- While Wuber itself is on, Warmo joins no channel, so the two do not take each other's.
+- Scroll bars can be dragged.
+- One look: the themes, moving skins, custom looks and the quick setup are gone.
+- New name, icon, minimap button and header picture (Shuklock's own art). No links to wuber.io, no "newer Wuber" notice.
+
+Other parts: localisation code and dock places from Polestar (GPL-3.0).
