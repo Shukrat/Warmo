@@ -76,6 +76,9 @@ local PAGES = {
 	{ "DRIVING", "Places and gifts", "What each place costs, and what riders get.", function() return {
 		{ name = "Your places", draw = "places" },
 		{ name = "Prices", rows = {
+			opt("Guildies ride free", "guildHouse", "Riders from your guild pay nothing when they book you."),
+			{ kind = "check", name = "Join Wuber Hour every day", tip = "From 16:20 to 17:20 server time, drivers who join charge 67s at most. Off: Drive asks you each day.",
+				get = function() return W.Char().wuberHourAuto == true end, set = function(v) DR().WuberHourSetAuto(v) end },
 			opt("Skip requests that offer less than my price", "skipLowOffers"),
 			slide("Still take offers from", 0, 200, 5, function() return (tonumber(W.Char().lowestPrice) or 0) / 1000 end, function(v) DR().SetLowestPrice(v > 0 and v * 1000 or nil) end, function(v) return v == 0 and L["off"] or K.Money(math.max(W.MIN_PRICE, v * 1000)) end, "Somebody who offers less than your price, but at least this, gets the ride for what they offered."),
 			slide("Regulars after so many rides", 0, 20, 1, function() return tonumber(regulars().after) or 0 end, function(v) DR().SetRegularsPart("after", v) end, function(v) return v == 0 and L["off"] or tostring(v) end),
@@ -133,8 +136,8 @@ local PAGES = {
 				get = function() return DR().Opt("autoBlock") ~= true and "off" or DR().Opt("tellBlocked") == true and "tell" or "quiet" end,
 				set = function(v) DR().SetOpt("autoBlock", v ~= "off") DR().SetOpt("tellBlocked", v == "tell") end },
 		} },
-		{ name = "More", fold = "smaller payments, mail, guild rides", rows = {
-			opt("Count a smaller payment as paid", "acceptUnder"), sel("Whisper about paying by mail", "mailWhisper", ALL), opt("Guild rides on the house", "guildHouse"),
+		{ name = "More", fold = "smaller payments, mail", rows = {
+			opt("Count a smaller payment as paid", "acceptUnder"), sel("Whisper about paying by mail", "mailWhisper", ALL),
 		} } } end },
 	{ "RIDING", "Booking", "What you see on Ride, and what happens by itself.", function() return {
 		{ name = "The driver list", rows = {
@@ -177,9 +180,30 @@ local PAGES = {
 	{ "WARMO", "Crew", "Who is in it, and the split, are on the Crew tab.", function() return {
 		{ name = "Your crew", rows = {
 			opt("Accept my crew's invites", "autoAccept"), opt("Take turns", "takeTurns", "The warlock with the most Soul Shards summons next."),
+			opt("Share rider notes with my own characters", "shareNotes", "Say which are yours on the Crew tab: click them there."),
 			opt("Open with my crew on call", "crewOnCall", "Go online before your clickers are in the group."), opt("Keep driving with clickers offline", "clickersOffline"),
 			mine("Call me when there is a portal to click", "callClick", true),
 			{ kind = "check", name = "I run the rides for a warlock friend", tip = "For other classes: you invite, set the fare and take the gold. Your friend summons.", get = function() return W.Char().runner == true end, set = function(v) if DR().IsCaptain() then DR().SetRunner(v) end end },
+		} } } end },
+	{ "WARMO", "Second account", "Get called on another account when your crew needs you.", function()
+		local bell = W.db.drive and W.db.drive.bell or {}
+		return {
+		{ name = "On the account that drives", rows = {
+			{ kind = "write", keep = true, name = "Character to alert", key = "bell", max = 40, tip = "A character on your other account. It gets a banner when a rider books, whispers or pays, or when the orb needs a click.",
+				get = function() return W.Str(bell.name) or "" end, set = function(v)
+					if v == (W.Str(bell.name) or "") then return end
+					local ok, why = DR().BellSet(v)
+					st.why.bell = ok == false and W.Lf("Not saved: %s", W.Str(why) or "?") or nil
+				end },
+			press("Send a test alert", "Test", function()
+				local ok, why = DR().BellTest()
+				K.Toast(ok and (why == "here" and L["This is the character that gets the alerts."] or L["Sent. Look at your other account."]) or W.Str(why) or L["That did not work."], ok and "info" or "warn")
+			end),
+		} },
+		{ name = "On the account that gets the alerts", rows = {
+			{ kind = "words", name = "The first alert asks you if it's yours. Say Yes once." },
+			{ kind = "check", name = "Only take alerts from my own captain", tip = "Tick this when this character is in your crew too.", get = function() return DR().AlertWindow() end, set = function(v) DR().SetAlertWindow(v) end },
+			press("Forget who alerts me", "Forget", function() DR().BellForget() K.Toast(L["Forgotten. The next alert asks you again."], "info") end),
 		} } } end },
 	{ "WARMO", "Blocked riders", "They cannot book you.", function()
 		local rows = {}
@@ -359,7 +383,7 @@ local function row(l, x, y, w, r)
 		local key = btn().key
 		l:Button(x + w - 160, y + 3, 150, 22, st.waitKey and L["Press a key, Esc clears it"] or key or L["Set a key"], function() st.waitKey = true win.keys:Show() end, { size = 11, on = st.waitKey, key = "setkey" })
 	elseif r.kind == "write" then
-		local box = l:Edit("row" .. r.key, x + w - 250, y + 3, 240, 22, { text = r.get(), max = r.max, size = 11, change = r.enter == nil and r.set or nil, enter = r.enter })
+		local box = l:Edit("row" .. r.key, x + w - 250, y + 3, 240, 22, { text = r.get(), max = r.max, size = 11, change = r.enter == nil and not r.keep and r.set or nil, enter = r.enter or r.keep and r.set or nil, done = r.keep and r.set or nil })
 		if r.enter then box:SetScript("OnEditFocusLost", function(self) self:SetText("") end) end
 		if st.why[r.key] then
 			l:Text(x + 8, y + 27, w - 18, st.why[r.key], 10, C.bad, "RIGHT")

@@ -118,10 +118,13 @@ K.Page("Gold", function(f, c)
 			earned and { L["An hour open"], open >= 10 and K.Money(sum / open * 60 - sum / open * 60 % 100) or "-" } or { L["Time saved"], saved >= 60 and W.Lf("%d min", math.floor(saved / 60)) or "-" },
 			{ L["Average ride"], rides > 0 and K.Money(sum / rides - sum / rides % 100) or "-" },
 			earned and { L["Tips"], K.Money(tips) } or { L["Drivers"], tostring(#gather(list, function(r) return W.Key(r.name) or r.name end, function(r) return r.name end)) } }
+		local avg, votes = d.RatingSummary()
+		if earned and avg then stats[5] = { L["Stars"], ("%.1f (%d)"):format(avg, votes) } end
+		local step = #stats > 4 and 75 or 93
 		for i, s in ipairs(stats) do
-			local x = 14 + (i - 1) * 93
-			c:Text(x, 116, 88, s[1], 10, C.muted)
-			c:Text(x, 129, 88, s[2], 14, C.white)
+			local x = 14 + (i - 1) * step
+			c:Text(x, 116, step - 5, s[1], 10, C.muted)
+			c:Text(x, 129, step - 5, s[2], #stats > 4 and 13 or 14, C.white)
 		end
 		-- the bars
 		local bs, top = bars(list, since), 1
@@ -192,10 +195,11 @@ K.Page("Gold", function(f, c)
 			end)
 			for i, o in ipairs(g) do
 				if i > 120 then break end
-				if hit(o.name, o.who) then
+				local note = earned and K.Note(o.who) or nil
+				if hit(o.name, o.who, note or "") then
 					local up = st.who == o.k
-					if up then l:Rect(0, y, lw, 78, C.row, 1) end
-					row(nRides(o.n), o.name, K.Color(o.k, not earned), dayWord(o.last), K.Money(o.sum), function() st.who = not up and o.k or nil end, "who" .. o.k)
+					if up then l:Rect(0, y, lw, earned and 108 or 78, C.row, 1) end
+					row(nRides(o.n), o.name, K.Color(o.k, not earned), dayWord(o.last) .. (note and "  " .. K.Hex(C.note) .. note .. "|r" or ""), K.Money(o.sum), function() st.who = not up and o.k or nil end, "who" .. o.k)
 					if up then
 						local at = {}
 						for place, k in pairs(o.at) do at[#at + 1] = { place, k } end
@@ -207,6 +211,8 @@ K.Page("Gold", function(f, c)
 						if earned then
 							l:Button(84, y + 18, 60, 24, L["Invite"], function() W.Try("invite", (C_PartyInfo and C_PartyInfo.InviteUnit) or rawget(_G, "InviteUnit"), o.who) end, { size = 11, key = "i" .. o.k })
 							l:Button(150, y + 18, 60, 24, L["Block"], function() DR().Blacklist(o.who, "by hand") end, { size = 11, key = "b" .. o.k })
+							K.NoteBox(l, 12, y + 47, lw - 24, o.who, o.k)
+							y = y + 30
 						else
 							local fav = W.IsFav(o.k)
 							l:Button(84, y + 18, 66, 24, L["Favorite"], function() W.ToggleFav(o.k) end, { on = fav, size = 11, key = "i" .. o.k })

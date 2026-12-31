@@ -107,7 +107,8 @@ local function person(c, x, y, w, m, all, helping, share)
 	elseif m.warlock and not summons(m) then about = L["Only clicks for now"]
 	else about = m.app == false and L["Clicks by hand, no addon"] or m.shards and W.Lf("In your group, %d shards", m.shards) or L["In your group"] end
 	if m.me then about = m.shards and W.Plural(m.shards, "%d shard", "%d shards") or L["In your group"] end
-	c:Text(x + 42, y + 21, w - 42 - 160, about, 10, C.muted)
+	local own = not m.me and d.BookOwn(m.key)
+	c:Text(x + 42, y + 21, w - 42 - 160, own and L["Yours"] .. " · " .. about or about, 10, own and C.note or C.muted)
 	local r = share[m.key]
 	c:Text(x + w - 160, y + 6, 58, r and K.Money(r.share) or "", 12, C.bright, "RIGHT")
 	if r then
@@ -128,6 +129,14 @@ local function person(c, x, y, w, m, all, helping, share)
 	end
 	if not helping and not m.me then
 		c:Button(x + w - 22, y + 8, 20, 24, nil, function() DR().RemoveCrew(m.name) end, { icon = "x", bare = true, iconSize = 11, ink = C.slot, key = "out" .. m.key, tip = L["Take them out of the crew"] })
+	end
+	if m.me or m.app == false then return 42 end
+	local up = st.more == m.key
+	c:Hit(x, y, w - 100, 40, function() st.more = not up and m.key or nil end, { key = "who" .. m.key, tip = not up and K.Short(m.name, "driver") or nil, tipText = L["Click if this is your own character"] })
+	if up then
+		c:Check(x + 42, y + 41, w - 54, 24, L["This is my own character"], own, function(v) d.SetBookOwn(m.key, v) end,
+			{ tip = L["You share your notes on riders, your blocked riders and the requests each of you hears. Tick it on both characters, and only for your own."] })
+		return 70
 	end
 	return 42
 end
@@ -160,7 +169,7 @@ local function mine(f, c, top)
 	-- by place: everybody at a station of theirs, who is not here with me
 	local at, places = {}, {}
 	for _, x in ipairs(d.Stations()) do
-		local g = { place = x.place, list = {} }
+		local g = { place = x.place, off = x.off, station = true, list = {} }
 		places[#places + 1] = g
 		for _, k in ipairs(x.summoners or {}) do at[k] = g end
 		for _, k in ipairs(x.helpers or {}) do at[k] = at[k] or g end
@@ -180,8 +189,13 @@ local function mine(f, c, top)
 			for _, m in ipairs(g.list) do if m.here then here[#here + 1] = m end end
 			local n = math.min(3, #here)
 			local _, _, tw = l:Text(4, y + 8, 0, W.PlaceLabel(g.place), 13, C.gold)
-			local _, _, tw2 = l:Text(14 + tw, y + 9, 0, n == 3 and L["Ready"] or W.Lf("Needs %d more to click", 3 - n), 11, n == 3 and C.good or C.warn)
-			if n < 3 and not helping then l:Button(20 + tw + tw2, y + 5, 58, 21, L["Find one"], function() K.crewView = "find" end, { size = 10, key = "find" .. g.place }) end
+			local _, _, tw2 = l:Text(14 + tw, y + 9, 0, g.off and L["Off, riders can't book it"] or n == 3 and L["Ready"] or W.Lf("Needs %d more to click", 3 - n), 11, g.off and C.muted or n == 3 and C.good or C.warn)
+			-- more than one place: each has its own switch
+			if g.station and not helping and #d.Stations() > 1 then
+				l:Button(lw - 102, y + 5, 42, 21, g.off and L["Off"] or L["On"], function() d.SetStation(g.place, g.off == true) end,
+					{ size = 10, on = not g.off, key = "station" .. g.place, tip = W.PlaceLabel(g.place), tipText = L["Off: nobody can book a ride to this place"] })
+			end
+			if n < 3 and not helping and not g.off then l:Button(20 + tw + tw2, y + 5, 58, 21, L["Find one"], function() K.crewView = "find" end, { size = 10, key = "find" .. g.place }) end
 			for i = 1, 3 do l:Pic(lw - 50 + (i - 1) * 15, y + 9, 12, 12, "dot", here[i] and K.Color(here[i].key, here[i].warlock) or C.pip) end
 			l:Rect(4, y + 29, lw - 8, 1, C.faint, 2)
 			y = y + 32

@@ -38,14 +38,14 @@ local type, rawget, pairs, pcall, select, tostring, tonumber = type, rawget, pai
 local format = string.format
 
 -- The translations: a key is the English text, and a missing key renders as itself.
--- (Warmo) every text says Warmo; the [Wuber] tag, the WuberNet channel and names of code stay
+-- (Warmo) every text says Warmo; the [Wuber] tag, the WuberNet channel, Wuber Hour (the whole network's) and names of code stay
 local branded = {}
 local function brand(text)
 	if type(text) ~= "string" then return text end
 	local out = branded[text]
 	if not out then
-		out = text:gsub("%[Wuber%]", "\001"):gsub("WuberNet", "\002"):gsub("Wuber", "Warmo"):gsub("WUBER", "WARMO"):gsub("/wuber", "/warmo")
-			:gsub("\001", "[Wuber]"):gsub("\002", "WuberNet")
+		out = text:gsub("%[Wuber%]", "\001"):gsub("WuberNet", "\002"):gsub("WUBER HOUR", "\003"):gsub("Wuber Hour", "\004"):gsub("Wuber", "Warmo"):gsub("WUBER", "WARMO"):gsub("/wuber", "/warmo")
+			:gsub("\001", "[Wuber]"):gsub("\002", "WuberNet"):gsub("\003", "WUBER HOUR"):gsub("\004", "Wuber Hour")
 		branded[text] = out
 	end
 	return out

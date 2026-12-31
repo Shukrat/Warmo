@@ -48,6 +48,7 @@ shape('open',lambda l,r:(l((4,8),(4,4),(8,4)),l((16,12),(16,16),(12,16)),l((4,4)
 shape('pause',lambda l,r:(l((7,5),(7,15)),l((13,5),(13,15))))
 shape('play',lambda l,r:l((7,4),(15,10),(7,16),close=True))
 shape('heart',lambda l,r:l(*[(10+7*math.sin(t)**3,9.4-(5.7*math.cos(t)-2.2*math.cos(2*t)-.9*math.cos(3*t)-.4*math.cos(4*t))) for t in [i*math.pi/30 for i in range(60)]],close=True))
+shape('star',lambda l,r:[l(*[(10+q*(7.6 if i%2==0 else 3.3)*math.sin(i*math.pi/5),10.6-q*(7.6 if i%2==0 else 3.3)*math.cos(i*math.pi/5)) for i in range(10)],close=True) for q in (1,.75,.5,.25)])
 # round slots: a dark face with black rims, and the rim's own colour as a white ring
 k=128*4; a=Image.new('RGBA',(k,k)); px=a.load()
 for y in range(k):

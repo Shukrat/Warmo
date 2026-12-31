@@ -291,10 +291,12 @@ local function driverRow(c, x, y, w, d)
 	local wmax = w - 38 - 120
 	local nx = x + 38 + math.min(tw, wmax) + 6
 	if fav then c:Pic(nx, y + 8, 10, 10, "heart", C.gold) nx = nx + 14 end
-	c:Text(nx, y + 7, math.max(20, x + w - 122 - nx), waitWords(d), 10, C.muted)
+	c:Text(nx, y + 7, math.max(20, x + w - 122 - nx), waitWords(d) .. (d.wuberHour and ", " .. L["Wuber Hour"] or ""), 10, C.muted)
+	local free = W.GuildRideWith(d)
 	local note = W.Str(d.note)
 	c:Text(x + 38, y + 21, w - 38 - 122, note and note ~= "" and note or name ~= K.Short(d.name, "driver") and K.Short(d.name, "driver") or "", 10, C.note)
-	c:Text(x + w - 118, y + 13, 56, K.Money(d.price), 12, C.bright, "RIGHT")
+	c:Text(x + w - 118, y + (free and 6 or 13), 56, free and L["free"] or K.Money(d.price), 12, free and C.good or C.bright, "RIGHT")
+	if free then c:Text(x + w - 118, y + 21, 56, L["guild"], 10, C.muted, "RIGHT") end
 	c:Hit(x - 4, y, w - 56, 40, function() st.more = not open and d.key or nil end, { key = "row" .. d.key })
 	c:Button(x + w - 54, y + 6, 54, 28, L["Book"], function() book(d) end, { key = "book" .. d.key, off = W.RideActive() })
 	if not open then return 42 end
@@ -540,7 +542,7 @@ local function rideView(f, c)
 	c:Text(10, 66, W1 - 20, w.title or "", 20, C.gold, "CENTER")
 	c:Text(10, 91, W1 - 20, w.sub or "", 11, C.grey, "CENTER")
 	c:Pic(60, 114, W1 - 120, 14, "divider")
-	c:Text(10, 142, W1 - 20, W.PlaceLabel(r.dest) .. ", " .. K.Money(r.price), 15, C.white, "CENTER")
+	c:Text(10, 142, W1 - 20, W.PlaceLabel(r.dest) .. ", " .. ((r.guildRide or r.gifted) and L["free"] or K.Money(r.price)), 15, C.white, "CENTER")
 	c:Text(10, 164, W1 - 20, W.Str(r.service) or K.Short(r.driver, "driver"), 12, C.grey, "CENTER")
 	local d = W.drivers[r.driverKey or ""]
 	if d and d.note then c:Text(10, 182, W1 - 20, d.note, 11, C.note, "CENTER") end
@@ -562,6 +564,16 @@ local function rideView(f, c)
 			c:Button(16, K.TALL - K.HEAD - 44, W1 - 32, 30, L["Cancel ride"], function() W.CancelRide() W.Drive.Button.Refresh() end)
 		end
 		return
+	end
+	-- stars: only the driver sees them, and only after a paid ride
+	if W.ride == r and not r.unpaid and not r.crewRide and (r.paid or r.state == "done") then
+		c:Text(10, 296, W1 - 20, r.rated and L["Thanks, your driver sees your stars"] or L["How was the ride? Only your driver sees it"], 11, C.grey, "CENTER")
+		local lit = r.rated and tonumber(r.stars) or 0
+		for i = 1, 5 do
+			local sx = W1 / 2 - 85 + (i - 1) * 34
+			c:Pic(sx + 4, 318, 26, 26, "star", i <= lit and C.gold or r.rated and C.off or C.slot)
+			if not r.rated then c:Hit(sx, 314, 34, 34, function() W.Rate(i) end, { key = "star" .. i, tip = W.Plural(i, "%d star", "%d stars") }) end
+		end
 	end
 	local fav, y = W.IsFav(r.driverKey), K.TALL - K.HEAD - 82
 	c:Button(16, y, W1 - 32, 32, fav and L["In your favorites"] or L["Add to my favorites"], function() W.ToggleFav(r.driverKey) end, { on = fav, key = "fav" })

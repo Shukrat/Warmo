@@ -431,7 +431,7 @@ function K.StrataRank(s) return RANKED[s or ""] or 0 end
 
 local function sound(name) if K.On("sounds") then W.Sound(name) end end
 
-for _, e in ipairs({ "DRIVE", "DRIVE_CREW", "DRIVE_CUT", "DRIVE_STATIONS", "DRIVERS", "RIDE", "SETTINGS", "CLICKERS", "BOUNTY", "DRIVE_STATE", "DRIVE_REMOVED", "FLIGHTS" }) do
+for _, e in ipairs({ "DRIVE", "DRIVE_CREW", "DRIVE_CUT", "DRIVE_STATIONS", "DRIVERS", "RIDE", "SETTINGS", "CLICKERS", "BOUNTY", "DRIVE_STATE", "DRIVE_REMOVED", "FLIGHTS", "WUBER_HOUR_CHANGED", "RATING" }) do
 	W.Listen(e, function() K.Soon() end)
 end
 
