@@ -9,10 +9,10 @@ It speaks Wuber's network, so everybody on it can see and book each other. Run o
   `UI/FlightPins.lua`). One small portal a place, for whoever the Ride tab lists. Pointing at the
   game's own icon there shows the same card under its tooltip, which itself is left alone. No price tags, rings, route line, dimming or "Ride here".
 - With that on, an open world map makes the engine look for drivers again (`W.Map.OpenFor`, Net/Discovery.lua), within Wuber's own limits.
+- A click on the orb at the end of a ride leaves the orb up, also when the window was closed during the ride (Kit/Ride.lua).
 - Fares, and what a rider offers when asking, are typed in two boxes, gold and silver (`Canvas:Coins`, Kit/Look.lua), in place of - and +.
 - In a fight the orb is dimmed, no longer nearly black. A window opened in the fight shows a picture of the orb where the game refuses to show the
   button itself (`StandIn`, Drive/Button.lua).
-- A click on the orb at the end of a ride leaves the orb up, also when the window was closed during the ride (Kit/Ride.lua).
 
 ## 1.0.2 (31 December 2026)
 - A driver's row has a line under the name only if they wrote a note or give a gift. It used to fill in the character's name; that is
