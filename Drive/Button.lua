@@ -177,6 +177,8 @@ local function build(b)
 	b.swirl:SetPoint("CENTER")
 	b.ring = art(b, "ring", "ARTWORK", 0)
 	b.ring:SetAllPoints(b)
+	b.tips = art(b, "tips", "ARTWORK", 1) -- the ends of the portal's arms, over the ring; turns with it
+	b.tips:SetPoint("CENTER")
 	b.mid = K.NewText(b, 18, K.C.white, "CENTER")
 	b.mid:SetPoint("CENTER", b, "CENTER", 0, 2)
 	b.badge = CreateFrame("Frame", nil, b)
@@ -190,6 +192,7 @@ local function build(b)
 		if W.db and W.db.reduceMotion then return end
 		turn = (turn - dt / look[3] * 6.2832) % 6.2832
 		self.swirl:SetRotation(turn)
+		self.tips:SetRotation(turn)
 		if look[1] then
 			beat = (beat + dt * 2.4) % 6.2832
 			self.glow:SetAlpha(0.72 + 0.28 * math.sin(beat))
@@ -199,7 +202,8 @@ end
 
 function B.Sized(b, size)
 	b.glow:SetSize(size * 1.5, size * 1.5)
-	b.swirl:SetSize(size * 0.795, size * 0.795)
+	b.swirl:SetSize(size * 1.036, size * 1.036)
+	b.tips:SetSize(size * 1.036, size * 1.036)
 	K.SetFont(b.mid, math.floor(size * 0.145 + 0.5))
 	K.SetFont(b.count, size >= 100 and 12 or 10)
 	b.badge:SetHeight(size >= 100 and 19 or 16)
@@ -220,6 +224,7 @@ local function paint(b, plan, combat)
 	b.look = look
 	local l = LOOK[look]
 	b.swirl:SetAlpha(l[2])
+	b.tips:SetAlpha(l[2])
 	b.glow:SetShown(l[1] ~= nil and not combat)
 	if l[1] then b.glow:SetVertexColor(l[1][1], l[1][2], l[1][3], 1) end
 	b.mid:SetText(plan.pays and K.Money(plan.pays) or plan.mid or "")
@@ -237,7 +242,7 @@ local function paint(b, plan, combat)
 		else title, sub = W.L["Click the portal"], W.Lf("%s is being summoned", who) end
 	end
 	if combat and not plan.paused then sub = "|cffff8080" .. W.L["in combat"] .. "|r  " .. sub end
-	b.words = { title = title, sub = sub, look = look }
+	b.words = { title = title, sub = sub, look = look, shards = shards }
 	if K.OrbPainted then W.Safe("orb words", K.OrbPainted, b.words) end
 end
 

@@ -11,6 +11,8 @@ It speaks Wuber's network, so everybody on it can see and book each other. Run o
 - Wuber Hour keeps its name, since it belongs to the whole network.
 - New: `Net/Members.lua`. A rider who finds no driver for 20 seconds looks at who is in the network's hidden channel and asks
   a few of them by whisper, picked at random. It takes the place of a built-in list of drivers. The sending limits are unchanged.
+- The portal is painted like the kits' art, and the ends of its arms go over the ring. New icon to match.
+- Under the shrunk orb the line no longer runs out of room.
 
 ## 0.2.3 (31 December 2026)
 - The game's own sounds in place of Wuber's sound files.

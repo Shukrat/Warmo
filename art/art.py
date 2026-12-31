@@ -9,14 +9,17 @@ def art(n):
     for d in (src,src+'art/'):
         if os.path.exists(d+n+'.png'): return Image.open(d+n+'.png').convert('RGBA')
     raise SystemExit('no '+n)
-S={n:art(n) for n in('portal','ring','stone')}
+S={n:art(n) for n in('portal','tips','ring','stone')} # portal and tips: portal_cut.py
 for n,im in S.items(): save(im.resize((256,256),Image.LANCZOS),n)
 save(art('divider').resize((256,16),Image.LANCZOS),'divider')
-# the icon: the portal in the gold ring
-def icon(px):
-    k=840; im=Image.new('RGBA',(k,k)); im.alpha_composite(S['stone'].resize((k,k),Image.LANCZOS))
-    p=round(k*.795); im.alpha_composite(S['portal'].resize((p,p),Image.LANCZOS),((k-p)//2,)*2)
-    im.alpha_composite(S['ring'].resize((k,k),Image.LANCZOS)); return im.resize((px,px),Image.LANCZOS)
+# the icon: the portal in the gold ring, its tips over it. The gaps between the arms are darker than on the orb, so it reads when small
+def deep(im):
+    r,g,b,a=im.split(); lum=im.convert('L'); k=lum.point(lambda v:round(255*min(1,.28+.72*max(0,min(1,(v-35)/75))**1.1)))
+    return Image.merge('RGBA',[ImageChops.multiply(c,k) for c in(r,g,b)]+[a])
+def icon(px,stone=S['stone'],ring=S['ring'],k=840):
+    im=Image.new('RGBA',(k,k)); im.alpha_composite(stone.resize((k,k),Image.LANCZOS)); p=round(k*1.036)
+    def lay(n): im.alpha_composite(deep(S[n]).resize((p,p),Image.LANCZOS).crop(((p-k)//2,(p-k)//2,(p-k)//2+k,(p-k)//2+k)))
+    lay('portal'); im.alpha_composite(ring.resize((k,k),Image.LANCZOS)); lay('tips'); return im.resize((px,px),Image.LANCZOS)
 save(icon(128),'icon',here+'/../Media/'); icon(420).save(here+'/icon.png')
 W=(255,255,255,255); Q=8
 def white(alpha): r=Image.new('RGBA',alpha.size,(255,255,255,0)); r.putalpha(alpha); return r
