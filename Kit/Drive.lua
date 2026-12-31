@@ -541,7 +541,7 @@ local function console(f, c)
 				y = y + 43
 			end
 			if #riders == 0 then
-				l:Text(24, 18 + y, lw - 48, open and "Riders in Warmo and Wuber see you. Others hear of you when you advertise." or L["Set the place, the fare and a gift below, then click the orb."], 12, C.grey, "CENTER", true)
+				l:Text(24, 18 + y, lw - 48, open and "Riders with Warmo, Wuber or Wyft can see you. To reach people without an addon, advertise in chat." or L["Set the place, the fare and a gift below, then click the orb."], 12, C.grey, "CENTER", true)
 				y = y + 62
 			end
 			if open and not paused and (#riders == 0 or d.AdvertDue() or d.WuberHourAdvertDue()) then
