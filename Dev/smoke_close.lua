@@ -28,4 +28,15 @@ K.Close() menu() press("menuSettings") S.check(K.SettingsShown() and not K.IsSho
 K.HideSettings()
 menu() d:moveMouse(5, 5) d:fire("GLOBAL_MOUSE_DOWN", "LeftButton") S.check(not d.env.WarmoMinimapMenu:IsShown(), "a click elsewhere puts the menu away")
 menu() d:click(mini, "LeftButton") w:advance(0.4) S.check(K.IsShown() and not d.env.WarmoMinimapMenu:IsShown(), "left-click: the window, menu gone")
+-- shrinking keeps the orb's size and place, from every tab; the setting is a share of it
+for _, tab in ipairs({ "Ride", "Drive", "Crew", "Gold" }) do
+	K.Open(tab) w:advance(1.2)
+	local size, x, y = orb:GetWidth(), orb:GetCenter()
+	press("shrink") w:advance(1.2)
+	local x2, y2 = orb:GetCenter()
+	S.check(orb:GetWidth() == size and math.abs(x2 - x) < 0.1 and math.abs(y2 - y) < 0.1, "shrunk from " .. tab .. ": the orb stays as it was, " .. size)
+	S.dump(d, "shrunk_" .. tab)
+end
+K.DB().orbSize = 150 d.W.Drive.Button.Place() S.check(orb:GetWidth() == 126, "the setting still counts")
+K.DB().orbSize = nil
 S.errors(w, "close") S.done()

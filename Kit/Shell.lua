@@ -43,9 +43,11 @@ end
 
 function K.OrbWanted() return K.View() ~= "off" end
 function K.OrbSize()
-	if K.View() ~= "open" then return math.floor(112 * math.max(50, math.min(150, K.DB().orbSize or 100)) / 100 + 0.5) end
-	if K.tab == "Drive" or K.tab == "Ride" and riding() then return 140 end
-	return 84
+	local db = K.DB()
+	-- shrunk: as large as it last was in the window, so shrinking doesn't change it (the setting is a share of that)
+	if K.View() ~= "open" then return math.floor((W.Num(db.orbWas) or 84) * math.max(50, math.min(150, db.orbSize or 100)) / 100 + 0.5) end
+	db.orbWas = (K.tab == "Drive" or K.tab == "Ride" and riding()) and 140 or 84
+	return db.orbWas
 end
 -- how much room what hangs on it takes: left, right, up, down of its middle
 function K.OrbRoom(size)

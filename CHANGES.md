@@ -12,6 +12,7 @@ It speaks Wuber's network, so everybody on it can see and book each other. Run o
 - While you drive, your own row stands in the Ride list. It is read from your own beacon as it came back on the channel (`W.OwnRow`,
   Net/Beacons.lua), not from your settings. Nothing more is sent for it.
 - Drivers alike in fare and wait go by the engine's own shuffle per rider (`W.TieRank`) on Ride and in the alerts, not by name.
+- The shrunk orb is as large as it last was in the window, times the "Orb size when shrunk" setting (it was always 112 times that).
 
 ## 1.0.1 (31 December 2026)
 - New: `Net/Wyft.lua`, after Wyft 1.0.10's `Net/Listen.lua` (https://github.com/tidewarden/Wyft, GPL-3.0). Warmo also joins Wyft's own
