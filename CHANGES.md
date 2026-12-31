@@ -7,6 +7,8 @@ It speaks Wuber's network, so everybody on it can see and book each other. Run o
 ## 1.0.2 (31 December 2026)
 - A driver's row has a line under the name only if they wrote a note or give a gift. It used to fill in the character's name; that is
   in the row's tooltip now. A note that is only the driver's own name isn't shown either.
+- The window's top bar has Shrink (two overlapping squares) and Close in place of Settings and Shrink. The minimap button's right-click
+  opens a small menu (Ride, Drive, Settings) instead of the settings.
 
 ## 1.0.1 (31 December 2026)
 - New: `Net/Wyft.lua`, after Wyft 1.0.10's `Net/Listen.lua` (https://github.com/tidewarden/Wyft, GPL-3.0). Warmo also joins Wyft's own

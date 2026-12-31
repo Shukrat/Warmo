@@ -167,7 +167,7 @@ local PAGES = {
 	{ "WARMO", "Look", "The same choices as your kits.", function() return {
 		{ name = "Window", rows = {
 			slide("Size", 60, 160, 5, function() return math.floor(DR().Scale() * 100 + 0.5) end, function(v) DR().SetScale(v / 100) if K.win then K.win:SetScale(DR().Scale()) end end, pct),
-			{ kind = "check", name = "Minimap button", get = function() return W.db.minimapHidden ~= true end, set = function(v) W.db.minimapHidden = not v K.SyncMinimap() end },
+			{ kind = "check", name = "Minimap button", tip = "Right-click it for Ride, Drive and Settings. Without it, type /warmo settings to get back here.", get = function() return W.db.minimapHidden ~= true end, set = function(v) W.db.minimapHidden = not v K.SyncMinimap() end },
 			mine("Sounds", "sounds", true),
 			{ kind = "check", name = "Keep the orb still", tip = "The portal in the orb stops turning.", get = function() return W.db.reduceMotion == true end, set = function(v) W.db.reduceMotion = v end },
 			{ kind = "pick", name = "Server type", tip = "Who you can meet depends on it. Change it only if the network has it wrong.", list = { { "PvE", "PvE", 40 }, { "PvP", "PvP", 40 }, { "RP", "RP", 34 }, { "RPPvP", "RP-PvP", 54 }, { "HC", "Hardcore", 62 } },

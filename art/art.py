@@ -23,8 +23,8 @@ def icon(px,stone=S['stone'],ring=S['ring'],k=840):
 icon(420).save(here+'/icon.png')
 W=(255,255,255,255); Q=8
 def white(alpha): r=Image.new('RGBA',alpha.size,(255,255,255,0)); r.putalpha(alpha); return r
-def shape(name,draw,px=64,unit=20):
-    k=px*Q; a=Image.new('L',(k,k),0); d=ImageDraw.Draw(a); u=k/unit; w=round(2*u)
+def shape(name,draw,px=64,unit=20,w=2):
+    k=px*Q; a=Image.new('L',(k,k),0); d=ImageDraw.Draw(a); u=k/unit; w=round(w*u)
     def line(*p,close=False):
         pts=[(x*u,y*u) for x,y in p]; pts+=pts[:1] if close else []
         d.line(pts,fill=255,width=w,joint='curve')
@@ -32,16 +32,13 @@ def shape(name,draw,px=64,unit=20):
     def ring(x,y,r,fill=False):
         b=((x-r)*u-w/2,(y-r)*u-w/2,(x+r)*u+w/2,(y+r)*u+w/2); d.ellipse(b,outline=255,width=w,fill=255 if fill else None)
     draw(line,ring); save(white(a.resize((px,px),Image.LANCZOS)),name)
-def gear(l,r):
-    r(10,10,3)
-    for a in range(8): c,s=math.cos(a*math.pi/4),math.sin(a*math.pi/4); l((10+5.2*c,10+5.2*s),(10+8*c,10+8*s))
 def pin(l,r):
     r(10,8,1.6); l(*[(10+6*math.cos(t),8+6*math.sin(t)) for t in [math.pi*(.85+i*1.3/24) for i in range(25)]]); l((4.6,10.7),(10,18),(15.4,10.7))
-shape('gear',gear); shape('pin',pin)
+shape('pin',pin)
 shape('coin',lambda l,r:(r(10,10,7),l((10,6.5),(10,13.5)),l((7.5,8.5),(12.5,8.5))))
 shape('gift',lambda l,r:(l((3,8),(17,8),(17,11),(3,11),close=True),l((4.5,11),(4.5,17),(15.5,17),(15.5,11)),l((10,8),(10,17)),l((10,8),(7,3.6),(5,6),(10,8),(13,3.6),(15,6),(10,8))))
 shape('x',lambda l,r:(l((5,5),(15,15)),l((15,5),(5,15))))
-shape('minus',lambda l,r:l((4,14),(16,14)))
+shape('shrink',lambda l,r:(l((3,7),(13,7),(13,17),(3,17),close=True),l((7,3),(17,3),(17,13))),w=1.5) # minimise, as on a Windows window
 shape('search',lambda l,r:(r(9,9,5.5),l((13.4,13.4),(17,17))))
 shape('back',lambda l,r:l((12,4),(6,10),(12,16)))
 shape('right',lambda l,r:l((8,5),(13,10),(8,15)))

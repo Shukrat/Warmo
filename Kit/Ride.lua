@@ -360,8 +360,8 @@ local function driverRow(c, x, y, w, d, where)
 	if free then c:Text(x + w - 118, y + 21, 56, L["guild"], 10, C.muted, "RIGHT") end
 	-- who it is behind a name they made up, on hover
 	local who = K.Short(d.name, "driver")
-	local tip = who ~= name and (rank and who .. "\n" .. rank or who) or rank
-	c:Hit(x - 4, y, w - 56, 40 + more, function() st.more = not open and d.key or nil end, { key = "row" .. d.key, tip = tip and name, tipText = tip })
+	local hover = who ~= name and (rank and who .. "\n" .. rank or who) or rank
+	c:Hit(x - 4, y, w - 56, 40 + more, function() st.more = not open and d.key or nil end, { key = "row" .. d.key, tip = hover and name, tipText = hover })
 	c:Button(x + w - 54, y + 6, 54, 28, L["Book"], function() book(d) end, { key = "book" .. d.key, off = W.RideActive() })
 	if not open then return 42 + more end
 	local yy = y + 42 + more
