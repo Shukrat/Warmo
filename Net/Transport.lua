@@ -879,7 +879,7 @@ end
 
 -- What a queued channel message of a kind is replaced by: a newer one of the same group
 -- (a beacon by a beacon, a Q is not doubled, a bounty by the rider's newer bounty).
-local COALESCE = { Q = "ping", W = "bounty", H = "clickers", E = "eats", U = "baller", VG = "proof" } -- (2.5.0) H: clickers wanted, never the beacon's key; (2.6.0) E: Wuber Eats courier beacon, never a driver's D; (2.8.2) U: BALLER shades, the newest state wins
+local COALESCE = { Q = "ping", W = "bounty", H = "clickers", E = "eats", VG = "proof" } -- (2.5.0) H: clickers wanted, never the beacon's key; (2.6.0) E: Wuber Eats courier beacon, never a driver's D; (2.8.2) U: BALLER shades, the newest state wins
 local lastBeaconState -- the state of the last channel beacon handed to the queue (#19)
 
 -- Sends a message to everyone on the channel: W.SendChannel("D", dest, mapID, ...).

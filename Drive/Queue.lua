@@ -719,7 +719,7 @@ end
 local RIDE_KEYS = "caster cashier castAt castFrom heldOver endAt arrivedAt paidAt joinedAt invitedAt greeted greetBy thanked reminded short shortTold toldPaidAt walked priority gone goneAt busy "
 	.. "stayed busyTold busyLife listed busyWuber busyWuberAt turned turnedAt turnedKey farSeen hereSince wantsPrice lowOffer kicks kickedAt boxed tradeTries tradeAt tradeMiss offer offerTold cameWith helperOf awayAt summonAccepted summonFailed rideId prepaid payeeBlind askWhere whereTold "
 	.. "elsewhere elsewhereTold dest forPlace askFor askedFor placeOffAt station priceTold doneAt helps called calledAt auto autoMsg portalAsk relayFrom crewOnly chats wants "
-	.. "scrollHop hopFee scrollCastSeen scrollCastAt scrollKickPending scrollHopped hopFeeDue arrivedWithoutSummon arrivedWarn arrivedWarnSent gifted giftHeld giftMine guildGift crewRide guildHouse guildLine guildCounted wuberHour agreedPrice baller ballerTip ballerSaid crewSays cancelled calledOff saidNo openHere refused wantsTold wantsBlind zeroAsked | groupBack booked wuberRide wuberBuyer wuberPrice wuberLabel wuberVer"
+	.. "scrollHop hopFee scrollCastSeen scrollCastAt scrollKickPending scrollHopped hopFeeDue arrivedWithoutSummon arrivedWarn arrivedWarnSent gifted giftHeld giftMine guildGift crewRide guildHouse guildLine guildCounted wuberHour agreedPrice crewSays cancelled calledOff saidNo openHere refused wantsTold wantsBlind zeroAsked | groupBack booked wuberRide wuberBuyer wuberPrice wuberLabel wuberVer"
 local function resetRide(c)
 	-- (accept lower price) a deal is for one ride: a finished ride, or one never taken up in time, takes no deal along
 	if c.agreed and (c.state == "paid" or c.state == "done" or GetTime() - (tonumber(c.agreedAt) or 0) > DR.DEAL_KEEP) then dropDeal(c) end
@@ -2088,57 +2088,6 @@ function Mod.unheard(_, _, key, fields)
 	if DR.SummonTaken(key) then return false end
 	DR.Do("FAIL", c.name)
 	return true
-end
-
--- 2.8.1 BALLER MODE: driver-side text "<rider> went BALLER: +5g" (or "+2g 50s" during WUBER HOUR) and kind U receiver.
-function DR.BallerLine(c)
-	local who = type(c) == "table" and str(c.name) or str(c)
-	if not who or who == "" then return nil end
-	local shown = type(W.ShowName) == "function" and W.ShowName(who, "rider") or who
-	local tip = type(W.BallerTipFor) == "function" and W.BallerTipFor(type(c) == "table" and c or nil) or (W.BALLER_TIP or 50000)
-	if tip ~= (W.BALLER_TIP or 50000) then
-		return W.Lf("%s went BALLER: +%s", shown, W.Money(tip))
-	end
-	return W.Lf("%s went BALLER: +5g", shown)
-end
-
-function Mod.heardBaller(_, _, key, id, flag, arg4)
-	key = W.Key(str(key))
-	if not key or key == "" or key == myKey() then return false end
-	local c = DR.customers[key]
-	if not c then return false end
-	-- (2.8.2) only the customer's own ride: both ids present and equal (c.rideId: the ride id learned for a customer who
-	-- did not come by a Wuber request, as kind Y matches it)
-	local mine = c.wuberRide or c.rideId
-	if not mine or not id or id == "" or mine ~= id then return false end
-	if flag == "1" or flag == "2" then
-		local was = c.baller == true
-		c.baller = true
-		local whTip = W.BALLER_HOUR_TIP or 25000
-		if c.wuberHour and tonumber(arg4) == whTip then
-			c.ballerTip = whTip
-		elseif not was or not c.ballerTip then
-			c.ballerTip = W.BALLER_TIP or 50000
-		end
-		if not was and not c.ballerSaid then -- (once a ride)
-			c.ballerSaid = true
-			local line = DR.BallerLine(c)
-			W.Fire("DRIVE_BALLER", c.name, c.ballerTip, c, line)
-			if type(W.UI) == "table" and type(W.UI.Toast) == "function" and line then
-				W.Safe("baller toast", W.UI.Toast, line, "gold")
-			end
-		end
-		DR.Changed()
-		return true
-	elseif flag == "0" then
-		if c.baller then
-			c.baller = nil
-			c.ballerTip = nil
-			DR.Changed()
-		end
-		return true
-	end
-	return false
 end
 
 -- Riders who left owing: blocked (or reported) once the grace is over and they still owe. Not while their gold lies in the open trade

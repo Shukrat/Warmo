@@ -1524,7 +1524,7 @@ local SNAP = { "key", "name", "state", "source", "order", "paid", "price", "trie
 	-- (3.0.0) what a lead offered while the ride costs more: they are told the price before any invite
 	"lowOffer",
 	-- (2.9.1) WUBER HOUR ride lock across /reload
-	"wuberHour", "agreedPrice", "baller", "ballerTip",
+	"wuberHour", "agreedPrice",
 	-- (2.9.6) a crew window says this ride is settled and the driver decides; old saved data has none
 	"crewSays",
 	-- (2.9.12) they called the ride off: before the summon and took one all the same (calledOff), or during it (cancelled)
