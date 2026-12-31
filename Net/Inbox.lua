@@ -137,6 +137,10 @@ W.On("CHAT_MSG_ADDON", function(prefix, text, chan, sender, _, _, localID, chanN
 			return
 		end
 	end
+	local onName = chan == "CHANNEL" and not viaComm and (chanName and chanName ~= "" and chanName or W.Mod("Net.ChannelSlots").nameOf(nil, localID)) or nil
+	local onWyft = onName ~= nil and W.IsWyftChannel ~= nil and W.IsWyftChannel(onName)
+	if onWyft then W.WyftHeard(onName) end -- (somebody's words came over it: the name works)
+	if key == myKey() and onWyft then return end -- (our copy: no word on our own channel)
 	if key == myKey() then -- our own echo
 		if viaComm then
 			comm.echoAt = now()
@@ -220,7 +224,7 @@ W.On("CHAT_MSG_ADDON", function(prefix, text, chan, sender, _, _, localID, chanN
 		if viaComm then
 			comm.othersAt = now()
 			comm.heard = comm.heard + 1
-		else
+		elseif not onWyft then -- (Net.Wyft: says nothing about our own channel)
 			fb.chanOthersAt = now()
 			if W.CHANNEL_CYCLE_ON then W.Mod("Net.Channels").heard(chanName) end -- (somebody is heard there)
 		end
@@ -373,6 +377,7 @@ end
 -- The game also tells the owner about its own change (clearing counts as one): a notice that names this character is
 -- never answered, or clearing would answer itself for ever.
 W.On("CHAT_MSG_CHANNEL_NOTICE_USER", function(kind, target, _, chanString, who, _, _, _, chanBase)
+	if W.IsWyftChannel and (W.IsWyftChannel(chanString) or W.IsWyftChannel(chanBase)) then return end
 	if not (isOurChannel(chanString) or isOurChannel(chanBase)) then return end
 	keepNotice(kind, (str(chanBase) and chanBase ~= "") and chanBase or chanString)
 	if W.FindLog then W.FindLog.NameNotice(kind, (str(chanBase) and chanBase ~= "") and chanBase or chanString) end
@@ -394,6 +399,9 @@ W.On("CHAT_MSG_CHANNEL_NOTICE_USER", function(kind, target, _, chanString, who, 
 end)
 
 W.On("CHAT_MSG_CHANNEL_NOTICE", function(kind, _, _, chanString, _, _, _, chanIndex, chanBase)
+	if W.IsWyftChannel and (W.IsWyftChannel(chanString) or W.IsWyftChannel(chanBase)) then
+		return W.WyftNotice(kind, (str(chanBase) and chanBase ~= "") and chanBase or chanString)
+	end
 	if isOurChannel(chanString) or isOurChannel(chanBase) then
 		local about = (str(chanBase) and chanBase ~= "") and chanBase or chanString
 		keepNotice(kind, about)

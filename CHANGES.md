@@ -4,6 +4,21 @@ Warmo is a modified version of **Wuber 3.0.3** by Anita Lift (https://github.com
 Both are under the GNU General Public License, version 3 only (see `LICENSE`). Warmo is not made or endorsed by Wuber's author.
 It speaks Wuber's network, so everybody on it can see and book each other. Run only one of them.
 
+## 1.0.1 (31 December 2026)
+- New: `Net/Wyft.lua`, after Wyft 1.0.10's `Net/Listen.lua` (https://github.com/tidewarden/Wyft, GPL-3.0). Warmo also joins Wyft's own
+  channels (WyftRide, WyftLift...), one at a time, hears the drivers there and says there what it says on Wuber's. Prefix, protocol and
+  Wuber's channels are unchanged. What goes out there counts in the same limit per minute, with two places kept for Wuber's.
+- If Wuber's channels let you in nowhere, Wyft's carries on alone, and the Drive tab says that only riders on Wyft see you.
+- A place that a Wyft driver names by whisper is read as a place in Wyft's list, not in Wuber's.
+- Back: the picture a driver picks (Wuber's "badge", field 12) and the medal for their rank (field 22), in the driver lists and under
+  Settings > How you appear. The six pictures are drawn new, by `art/art.py`; the rank medals are Wuber's own.
+- The gift no longer takes the place of the driver's note. It has a field of its own at the end of the beacon (36, the item's id), which
+  only Warmo reads. The note (field 23) says it behind the driver's own words as far as 32 letters go, for riders on Wuber and Wyft.
+- Boxes of several lines (Settings > Messages) stand in a frame of a fixed size, since the game resizes them at every letter.
+- Ride: a zone's or place's heading folds its list away instead of opening a page. Remembered, apart for Open now and All places.
+- Says 4.2.0 on the network (`W.VERSION`), Wuber's last release, instead of 3.0.3. The code of the two is the same; it stops Wuber 4.2.0 calling
+  a Warmo in its crew the older one.
+
 ## 1.0.0 (31 December 2026)
 - The first public release. The same code as 0.2.7.
 
@@ -29,7 +44,7 @@ It speaks Wuber's network, so everybody on it can see and book each other. Run o
 - Wuber Hour keeps its name, since it belongs to the whole network.
 - New: `Net/Members.lua`. A rider who finds no driver for 20 seconds looks at who is in the network's hidden channel and asks
   a few of them by whisper, picked at random. It takes the place of a built-in list of drivers. The sending limits are unchanged.
-- The portal is painted like the kits' art, and the ends of its arms go over the ring. New icon to match.
+- The portal is painted like the kits' art, and the ends of its arms go over the ring. New icon to match. The small icon (minimap, settings, addon list) is drawn separately, by `art/small_icon.py` (1.0.1).
 - Under the shrunk orb the line no longer runs out of room.
 - Ride lists places under their zone. Searching a zone lists every driver in it with the place they summon to. "Tell me" on a
   zone goes off for any place in it; "Ask" on a zone goes out as its main town, since the network takes no whole zones.

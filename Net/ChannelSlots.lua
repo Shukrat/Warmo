@@ -1654,6 +1654,11 @@ function Mod.heard(kind, key, f, chanName, localID)
 	S.lastChan = l
 	if not Mod.on() then return nil end
 	local C = chan()
+	if l and key and (kind == "D" or kind == "X") and W.IsWyftChannel and W.IsWyftChannel(l) then
+		-- (who is open there: so Wyft's drivers and Warmo's share the answers to a rider's question)
+		S.openOn[l] = S.openOn[l] or {}
+		S.openOn[l][key] = (kind == "D" and type(f) == "table" and f[7] == "open") and now() or nil
+	end
 	if not l or not (C.isName and C.isName(l)) then return nil end
 	S.msgAt[l], S.deaf[l], S.wasDeaf[l] = now(), nil, nil -- (B13 v4: the name delivered a message)
 	W.FindLog.NameHeard(l, key)

@@ -59,10 +59,10 @@ def main(src,dst):
                 if r[1] in done: clip=None if r[1] in('header','settings','small') else full; continue
                 done.add(r[1])
                 if r[1]=='header':
-                    box=(ox,oy,ox+396*Z,oy+540*Z); im.alpha_composite(Image.new('RGBA',(396*Z,540*Z),(11,8,14,242)),(ox,oy)); ImageDraw.Draw(im).rectangle(box,outline=(199,163,77,255))
+                    box=(ox,oy,ox+424*Z,oy+540*Z); im.alpha_composite(Image.new('RGBA',(424*Z,540*Z),(11,8,14,242)),(ox,oy)); ImageDraw.Draw(im).rectangle(box,outline=(199,163,77,255))
                     big=140 if any(q[0]=='canvas' and q[1] in('Drive',) for q in rows) else 84
                     for n,s in(('stone',1),('portal',.795),('ring',1)):
-                        p=Image.open(M+n+'.tga').convert('RGBA').resize((int(big*s*Z),)*2); im.alpha_composite(p,(int(ox+198*Z-p.width/2),int(oy+14*Z-p.height/2)))
+                        p=Image.open(M+n+'.tga').convert('RGBA').resize((int(big*s*Z),)*2); im.alpha_composite(p,(int(ox+212*Z-p.width/2),int(oy+14*Z-p.height/2)))
                 elif r[1]=='settings':
                     im.alpha_composite(Image.new('RGBA',(int(num(r[6])*Z),int(num(r[7])*Z)),(11,8,14,242)),(ox,oy)); ImageDraw.Draw(im).rectangle(full,outline=(199,163,77,255))
                 elif r[1]=='small':

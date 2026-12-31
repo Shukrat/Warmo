@@ -165,8 +165,8 @@ local STAGE_ALIAS = { waiting = "portal" }
 W.STAGES = { "invited", "summoning", "portal", "arrived", "paid", "done" }
 W.DECLINE_REASONS = { "busy", "full", "closed", "blocked", "price", "helper", "crew", "hold", "group", "invite" }
 
--- Driver badges a driver may pick (W.Char().badge) and beacon: id, name, texture (the Media
--- file FX makes for it; FX owns the id -> sheet-cell map). Unknown ids show nothing. The
+-- Driver badges a driver may pick (W.Char().badge) and beacon: id, name, texture (Media/kit,
+-- made by art/art.py). Unknown ids show nothing. The
 -- founder's crown is not a badge: it comes from W.CREATOR and can't be claimed.
 W.BADGES = {
 	{ id = "bolt", name = "Bolt", texture = "badge_bolt" },
@@ -705,6 +705,7 @@ local function isOurChannel(s)
 	s = s:lower():gsub("^%d+%.%s*", "")
 	if s == W.CHANNEL:lower() then return true end
 	if s == MAIN_CHANNEL:lower() then return true end -- (the old name, while the walk uses another)
+	if W.IsWyftChannel and W.IsWyftChannel(s) then return true end -- (Net.Wyft: hidden and kept after the game's channels too)
 	local chan = chanMod()
 	return chan.isName ~= nil and chan.isName(s) == true or stopOf(s) ~= nil
 end
@@ -1358,7 +1359,7 @@ function Mod.leaveOurs(name, why)
 	s = s:gsub("^%d+%.%s*", "")
 	local low = s:lower()
 	local chan = chanMod()
-	local ours = low:find("^wuber") ~= nil
+	local ours = W.IsWyftChannel ~= nil and W.IsWyftChannel(low) or low:find("^wuber") ~= nil
 		and (low == MAIN_CHANNEL:lower() or (chan.isName ~= nil and chan.isName(low) == true) or stopOf(low) ~= nil)
 	if not ours then
 		W.net.leaveRefused = (W.net.leaveRefused or 0) + 1
@@ -1729,6 +1730,7 @@ end
 -- name: the channel it went on (Net.Channels' tests send on a name beside W.CHANNEL); test: one of those tests.
 -- kind (2.9.19): the message's kind, for Net.ChannelSlots.
 function Mod.channelSent(accepted, name, test, kind)
+	if W.IsWyftChannel and W.IsWyftChannel(name) then return W.WyftSent(name, accepted) end -- (says nothing about a channel of ours)
 	local stop = test and stopOf(name)
 	if stop then return stop.sent(name, accepted) end
 	if accepted and W.Mod("Net.ChannelSlots").sent then W.Mod("Net.ChannelSlots").sent(name, kind) end -- (2.6.5: the echo time)

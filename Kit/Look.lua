@@ -1,7 +1,7 @@
 -- Module: Kit.Look
 -- Purpose: how Warmo looks: colours, words, buttons, round slots, sliders, boxes to type in and lists that scroll. Every page draws
 --   itself afresh on a canvas (K.Canvas): what it asks for is taken from a pool, and what it did not ask for is hidden.
--- API: W.Kit (K.C, K.Canvas, K.Scroll, K.Soon, K.Money, K.Short, K.Color, K.Tip)
+-- API: W.Kit (K.C, K.Canvas, K.Scroll, K.Soon, K.Money, K.Short, K.Color, K.Face, K.Rank, K.Tip)
 local _, W = ...
 W.Module("Kit.Look", { "Core.Runtime" })
 
@@ -233,6 +233,7 @@ function Canvas:End()
 		if not b.used and b:IsShown() then
 			if b.ClearFocus then b:ClearFocus() end
 			b:Hide()
+			if b.well then b.well:Hide() end
 		end
 	end
 end
@@ -333,9 +334,30 @@ function Canvas:Seg(x, y, h, list, cur, fn, size)
 	return x + 1
 end
 
+-- What stands in a driver's slot: the picture they picked (W.BADGES, field 12 of their beacon; Wuber and Wyft send the same six), else
+-- the first letter of their name.
+function K.Badge(badge) -- its id, or nil for none (the network says "" for none)
+	badge = W.ValidBadge(badge)
+	return badge ~= "" and badge or nil
+end
+function K.Face(badge, name)
+	badge = K.Badge(badge)
+	return badge and { face = "badge_" .. badge } or K.Letter(name)
+end
+
+-- A driver's rank, from the summons riders confirmed (field 22): the medal's picture and words for it. Nothing for a Learner.
+function K.Rank(count)
+	count = W.Num(count)
+	local rung = count and count >= 1 and W.RankOf(count)
+	if not rung or rung < 2 then return nil end
+	return "rank_" .. rung, W.Lf("%s, %d summons", W.RANKS[rung].label, count)
+end
+
 -- a round slot with a letter or a picture
 function Canvas:Slot(x, y, s, what, rim, ink)
-	self:Pic(x, y, s, s, "slot", nil, 1)
+	local face = type(what) == "table" and what.face -- (K.Face: it fills the slot)
+	self:Pic(x, y, s, s, face or "slot", nil, 1)
+	if face then return self:Pic(x, y, s, s, "rim", rim or C.slot, 2) end
 	self:Pic(x, y, s, s, "rim", rim or C.slot, 2)
 	if type(what) == "table" then -- { icon = file or number }
 		local i = what.item and s * 0.62 or s * 0.52
@@ -360,6 +382,27 @@ end
 -- What the player types into or drags: one for each key, never shared
 ---------------------------------------------------------------------------
 
+-- The game makes a box of several lines as high as its text, anew at every letter. So the frame that is seen (the well) is another one,
+-- which keeps its size, and the box scrolls inside it.
+local function newWell(parent, b)
+	local well = CreateFrame("ScrollFrame", nil, parent)
+	K.Panel(well, C.black, C.soft)
+	b:SetParent(well)
+	well:SetScrollChild(b)
+	b.well, well.at = well, 0
+	well:EnableMouse(true)
+	well:SetScript("OnMouseDown", function() b:SetFocus() end) -- (under the last line there is no box to click)
+	function well:To(v)
+		self.at = math.max(0, math.min(v, (W.Num(b:GetHeight()) or 0) - (W.Num(self:GetHeight()) or 0)))
+		self:SetVerticalScroll(self.at)
+	end
+	b:SetScript("OnCursorChanged", function(_, _, y, _, high)
+		local top, view = -(W.Num(y) or 0), W.Num(well:GetHeight()) or 0
+		local low = top + (W.Num(high) or 0) + 5
+		if top - 5 < well.at then well:To(top - 5) elseif low > well.at + view then well:To(low - view) end
+	end)
+end
+
 -- o: { hint, max, lines, text, change(text), enter(text), size }
 function Canvas:Edit(key, x, y, w, h, o)
 	local b = self.boxes[key]
@@ -367,7 +410,7 @@ function Canvas:Edit(key, x, y, w, h, o)
 	if not b then
 		b = CreateFrame("EditBox", nil, self.f)
 		self.boxes[key] = b
-		K.Panel(b, C.black, C.soft)
+		if o.lines then newWell(self.f, b) else K.Panel(b, C.black, C.soft) end
 		setFont(b, o.size or 12)
 		b:SetTextColor(1, 1, 1, 1)
 		b:SetAutoFocus(false)
@@ -398,13 +441,23 @@ function Canvas:Edit(key, x, y, w, h, o)
 	end
 	b.o, b.used = o, true
 	b.hint:SetText(o.hint or "")
-	b:SetMaxLetters(o.max or 0)
-	b:ClearAllPoints()
-	b:SetPoint("TOPLEFT", self.f, "TOPLEFT", x, -y)
-	b:SetSize(w, h)
-	b:SetFrameLevel((W.Num(self.f:GetFrameLevel()) or 1) + 6)
+	-- (every letter typed draws the page again: a box that stays where it was is left alone)
+	local spot = x .. " " .. y .. " " .. w .. " " .. h .. " " .. (o.max or 0)
+	local seen = b.well or b
+	if b.spot ~= spot then
+		b.spot = spot
+		b:SetMaxLetters(o.max or 0)
+		seen:ClearAllPoints()
+		seen:SetPoint("TOPLEFT", self.f, "TOPLEFT", x, -y)
+		seen:SetSize(w, h)
+		if b.well then b:SetWidth(w) end
+	end
+	local level = (W.Num(self.f:GetFrameLevel()) or 1) + 6
+	if seen:GetFrameLevel() ~= level then seen:SetFrameLevel(level) end
+	if b.well then b.well:To(b.well.at) end
 	if o.text and not b:HasFocus() and b:GetText() ~= o.text then b:SetText(o.text) end
 	b.hint:SetShown((b:GetText() or "") == "")
+	seen:Show()
 	b:Show()
 	return b
 end

@@ -1,17 +1,11 @@
-First version of Warmo, a modified version of Wuber 3.0.3 by Anita Lift.
+## 1.0.1 (31 December 2026)
 
-- Works on Wuber's network, so everybody on either one can see and book each other. Run only one of them.
-- A normal window in place of the phone: Ride, Drive, Crew and Gold around one orb.
-- No VIG, no founders list, no tip streaks (GLOW UP), no BALLER MODE and no medals.
-- Drivers are listed by zone, then by place. Search for a zone and you see everybody in it, and where each one is.
-- Riders show the step they're on, with one button that whispers them the right line.
-- Every place keeps its own fare, and you can give riders a small gift with their summon.
-- New players find drivers without knowing anybody, and nobody is asked first.
-- Guildies can ride free, if you turn it on.
-- Keep a note on a rider. Riders can give their driver stars, which only the driver sees.
-- When your crew covers more than one place, turn each one on or off.
-- Clicking for a warlock? Face the portal and click the orb, or press its key, and it clicks the portal for you. It turns green when that worked.
-- Mark your own characters on the Crew tab to share notes between them, and get alerts on a second account.
-- Join Wuber Hour (16:20 to 17:20 server time, 67s at most) for a day, or every day.
-
-CHANGES.md in the addon folder lists everything that is different from Wuber.
+- Warmo now also uses Wyft's own channels, so you and people on Wyft find each other there too.
+- If Wuber's channels won't let you in, Wyft's keep you visible, and the Drive tab tells you so.
+- Drivers on the Ride tab show the picture they picked, from Wuber, Wyft or Warmo, instead of only a letter, and a medal for their rank. Hover the row for the rank and how many summons they have.
+- Pick your own picture under Settings > How you appear.
+- Your gift is added to your note instead of replacing it. Riders on Warmo see both in full; Wuber and Wyft show 32 letters, so your note comes first there.
+- The minimap icon is redrawn so it's clean at that size.
+- The window is a little wider, so Crew no longer touches the orb on the Drive tab.
+- Fixed: the message box under Settings no longer flickers while you type. A long message scrolls inside it.
+- On the Ride tab, click a zone or a place to fold it away. It stays folded until you click it again.

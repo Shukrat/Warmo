@@ -162,7 +162,7 @@ function K.Near()
 	for _, o in ipairs(W.DriversSorted(true)) do
 		if o.key ~= W.myKey and o.dest and o.state ~= "closed" and o.state ~= "paused" then
 			local c = W.Num(o.price) or 0
-			local row = { name = W.Str(o.service) or K.Short(o.name, "driver"), cost = c, about = K.WaitWords(o) .. (o.note and ", " .. o.note or "") }
+			local row = { name = W.Str(o.service) or K.Short(o.name, "driver"), cost = c, badge = K.Badge(o.badge), about = K.WaitWords(o) .. (o.note and ", " .. o.note or "") }
 			if W.SamePlace(o.dest, here) then
 				at[#at + 1] = row
 				if c > 0 then lo, hi = math.min(lo or c, c), math.max(hi or c, c) end
@@ -175,7 +175,7 @@ function K.Near()
 			end
 		end
 	end
-	at[#at + 1] = { name = L["You"], cost = d.EffectivePrice(), me = true, about = d.Amenity.Now() and L["Gift"] .. ": " .. (d.Amenity.Name(d.Amenity.Now()) or "") or "" }
+	at[#at + 1] = { name = L["You"], cost = d.EffectivePrice(), me = true, badge = K.Badge(W.Char().badge), about = d.Amenity.Now() and L["Gift"] .. ": " .. (d.Amenity.Name(d.Amenity.Now()) or "") or "" }
 	local function by(a, b)
 		if a.cost ~= b.cost then return a.cost < b.cost end
 		if (a.me or false) ~= (b.me or false) then return a.me == true end
@@ -330,10 +330,10 @@ local function part(f, c, y, bottom)
 		plusMinus(c, x + w - 142, y + 5, K.Money(cost), function() K.SetFare(here, cost - 1000) end, function() K.SetFare(here, cost + 1000) end, 60)
 		local at, near, zone = K.Near()
 		yy = yy + head(l, 0, yy, W.Lf("Drivers at %s", W.PlaceLabel(here)))
-		for _, o in ipairs(at) do yy = yy + line(l, 0, yy, lw, { name = o.name, letter = K.Letter(o.name), about = o.about, fare = K.Money(o.cost), on = o.me, rim = C.lock }) end
+		for _, o in ipairs(at) do yy = yy + line(l, 0, yy, lw, { name = o.name, letter = K.Face(o.badge, o.name), about = o.about, fare = K.Money(o.cost), on = o.me, rim = not o.badge and C.lock or nil }) end
 		if #near > 0 then
 			yy = yy + head(l, 0, yy + 4, W.Lf("Elsewhere in %s", W.PlaceLabel(zone))) + 4
-			for _, o in ipairs(near) do yy = yy + line(l, 0, yy, lw, { name = o.name, letter = K.Letter(o.name), about = o.about, fare = K.Money(o.cost), rim = C.lock }) end
+			for _, o in ipairs(near) do yy = yy + line(l, 0, yy, lw, { name = o.name, letter = K.Face(o.badge, o.name), about = o.about, fare = K.Money(o.cost), rim = not o.badge and C.lock or nil }) end
 		end
 	elseif st.part == "place" then
 		local mine = W.Char().dest
@@ -541,7 +541,7 @@ local function console(f, c)
 				y = y + 43
 			end
 			if #riders == 0 then
-				l:Text(24, 18 + y, lw - 48, open and "Riders in Warmo and Wuber see you. Others hear of you when you advertise." or L["Set the place, the fare and a gift below, then click the orb."], 12, C.grey, "CENTER", true)
+				l:Text(24, 18 + y, lw - 48, open and "Riders with Warmo, Wuber or Wyft can see you. To reach people without an addon, advertise in chat." or L["Set the place, the fare and a gift below, then click the orb."], 12, C.grey, "CENTER", true)
 				y = y + 62
 			end
 			if open and not paused and (#riders == 0 or d.AdvertDue() or d.WuberHourAdvertDue()) then
@@ -689,7 +689,7 @@ local function learnPage(f, c)
 		for _, m in ipairs(d.Crew()) do if m.here then here[#here + 1] = { name = m.me and L["You"] or K.Short(m.name), key = m.key, lock = m.warlock, me = m.me } end end
 		for i = 1, 3 do
 			local m = here[i]
-			local x = 38 + (i - 1) * 112
+			local x = W1 / 2 - 160 + (i - 1) * 112
 			c:Slot(x + 26, y, 44, m and K.Letter(m.name) or "", m and K.Color(m.key, m.lock) or C.off)
 			c:Text(x, y + 50, 96, m and m.name or L["Empty"], 12, m and C.white or C.muted, "CENTER")
 			c:Text(x, y + 66, 96, i == 1 and L["summons"] or L["clicks"], 10, C.muted, "CENTER")

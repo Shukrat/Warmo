@@ -338,22 +338,27 @@ local function driverRow(c, x, y, w, d, where)
 	local open = st.more == d.key
 	local note = W.Str(d.note)
 	if note == "" then note = nil end
-	local more = where and note and 13 or 0
+	local gift = d.gift and W.Drive.Amenity.Words(d.gift, d.giftMany) or nil
+	if not note then note, gift = gift, nil end -- (the note's line, then one more for the gift)
+	local more = (where and note and 13 or 0) + (gift and 13 or 0)
 	if open then c:Rect(x - 4, y, w + 8, 98 + more, C.row, 1) end
 	local fav = W.IsFav(d.key)
-	c:Slot(x + 2, y + 6, 28, K.Letter(d.service or d.name), fav and C.gold or C.lock)
+	c:Slot(x + 2, y + 6, 28, K.Face(d.badge, d.service or d.name), fav and C.gold or K.Badge(d.badge) and C.slot or C.lock)
 	local name = W.Str(d.service) or K.Short(d.name, "driver")
 	local _, _, tw = c:Text(x + 38, y + 6, 0, name, 12, C.white)
 	local wmax = w - 38 - 120
 	local nx = x + 38 + math.min(tw, wmax) + 6
+	local medal, rank = K.Rank(d.rank)
+	if medal then c:Pic(nx - 1, y + 6, 14, 14, medal) nx = nx + 17 end
 	if fav then c:Pic(nx, y + 8, 10, 10, "heart", C.gold) nx = nx + 14 end
 	c:Text(nx, y + 7, math.max(20, x + w - 122 - nx), waitWords(d) .. (d.wuberHour and ", " .. L["Wuber Hour"] or ""), 10, C.muted)
 	local free = W.GuildRideWith(d)
 	if where then c:Text(x + 38, y + 21, w - 38 - 122, where, 10, C.body) end
-	c:Text(x + 38, y + 21 + more, w - 38 - 122, note or not where and name ~= K.Short(d.name, "driver") and K.Short(d.name, "driver") or "", 10, C.note)
+	c:Text(x + 38, y + 21 + (where and note and 13 or 0), w - 38 - 122, note or not where and name ~= K.Short(d.name, "driver") and K.Short(d.name, "driver") or "", 10, C.note)
+	if gift then c:Text(x + 38, y + 21 + more, w - 38 - 122, gift, 10, C.note) end
 	c:Text(x + w - 118, y + (free and 6 or 13), 56, free and L["free"] or K.Money(d.price), 12, free and C.good or C.bright, "RIGHT")
 	if free then c:Text(x + w - 118, y + 21, 56, L["guild"], 10, C.muted, "RIGHT") end
-	c:Hit(x - 4, y, w - 56, 40 + more, function() st.more = not open and d.key or nil end, { key = "row" .. d.key })
+	c:Hit(x - 4, y, w - 56, 40 + more, function() st.more = not open and d.key or nil end, { key = "row" .. d.key, tip = rank and name, tipText = rank })
 	c:Button(x + w - 54, y + 6, 54, 28, L["Book"], function() book(d) end, { key = "book" .. d.key, off = W.RideActive() })
 	if not open then return 42 + more end
 	local yy = y + 42 + more
@@ -377,12 +382,40 @@ local function section(c, x, y, w, title, about, fn)
 	return 30
 end
 
--- a place under its zone's heading
-local function under(c, x, y, w, title, about, fn)
-	local _, _, tw = c:Text(x + 10, y + 6, 0, title, 11, C.body)
-	c:Text(x + tw + 18, y + 7, w - tw - 34, about or "", 10, C.muted)
-	c:Hit(x - 4, y, w + 8, 21, fn, { key = "sub" .. title })
-	return 21
+-- Zones and places fold away with a click on their heading, and stay that way between sessions. Open now ("open") and All places
+-- ("all") each keep their own, so folding the long list hides nobody who is open.
+local function folded(key)
+	local t = K.DB().folded
+	return type(t) == "table" and t[key] == true
+end
+local function fold(key)
+	return function()
+		local db = K.DB()
+		if type(db.folded) ~= "table" then db.folded = {} end
+		db.folded[key] = not db.folded[key] or nil
+		K.Soon()
+	end
+end
+
+-- a zone's heading that folds what is under it; second result: whether it is open
+local function zoneHead(c, x, y, w, zone, about, key)
+	local open, title = not folded(key), W.PlaceLabel(zone)
+	c:Pic(x, y + 11, 10, 10, open and "down" or "right", C.slot)
+	local _, _, tw = c:Text(x + 16, y + 9, 0, title, 12, C.gold)
+	c:Text(x + tw + 24, y + 10, w - tw - 24, about or "", 10, C.muted)
+	c:Rect(x, y + 27, w, 1, C.faint, 2)
+	c:Hit(x - 4, y + 2, w + 8, 25, fold(key), { key = "fold" .. key })
+	return 30, open
+end
+
+-- a place under its zone's heading, folding the same way. Folded, it says how many are there.
+local function under(c, x, y, w, g, about, key)
+	local open, title = not folded(key), W.PlaceLabel(g.place)
+	c:Pic(x + 10, y + 8, 8, 8, open and "down" or "right", C.slot)
+	local _, _, tw = c:Text(x + 24, y + 6, 0, title, 11, C.body)
+	c:Text(x + tw + 32, y + 7, w - tw - 32, open and about or tally(g), 10, C.muted)
+	c:Hit(x - 4, y, w + 8, 21, fold(key), { key = "fold" .. key })
+	return 21, open
 end
 
 local function placeRow(c, x, y, w, p, g)
@@ -513,8 +546,10 @@ local function finding(f, c)
 	local function spots(z)
 		for _, g in ipairs(z.places) do
 			local _, p = zoneOf(g.place)
-			if g.place ~= z.zone then y = y + under(l, 4, y, lw - 4, W.PlaceLabel(g.place), p and p.kind == "dungeon" and L["dungeon"] or "", function() st.place, st.q = g.place, "" end) end
-			rows(g, g.place ~= z.zone and 10 or 0)
+			local h, open = 0, true
+			if g.place ~= z.zone then h, open = under(l, 4, y, lw - 4, g, p and p.kind == "dungeon" and L["dungeon"] or "", "open/" .. z.zone .. "/" .. g.place) end
+			y = y + h
+			if open then rows(g, g.place ~= z.zone and 10 or 0) end
 		end
 	end
 	local function toZone(name) return function() st.zone, st.place, st.q = name, nil, "" end end
@@ -542,7 +577,7 @@ local function finding(f, c)
 			y = y + 4 + nobody(l, 4, y + 4, lw - 6, zones[1], true)
 		else
 			for _, z in ipairs(zones) do
-				y = y + section(l, 4, y, lw - 4, W.PlaceLabel(z), tally(inZone[z]), toZone(z))
+				y = y + section(l, 4, y, lw - 4, W.PlaceLabel(z), tally(inZone[z]), not inZone[z] and toZone(z) or nil)
 				if inZone[z] then flat(inZone[z].list, z) end
 				y = y + 6
 			end
@@ -575,9 +610,9 @@ local function finding(f, c)
 			y = 90
 		end
 		for _, z in ipairs(zs) do
-			local known = z.places[1].place ~= z.zone or zoneOf(z.zone) ~= nil
-			y = y + section(l, 4, y, lw - 4, W.PlaceLabel(z.zone), tally(z), known and toZone(z.zone) or function() st.place = z.zone end)
-			spots(z)
+			local h, open = zoneHead(l, 4, y, lw - 4, z.zone, tally(z), "open/" .. z.zone)
+			y = y + h
+			if open then spots(z) end
 			y = y + 4
 		end
 	else
@@ -595,13 +630,14 @@ local function finding(f, c)
 		end
 		table.sort(order)
 		for _, z in ipairs(order) do
-			y = y + section(l, 4, y, lw - 4, W.PlaceLabel(z), inZone[z] and tally(inZone[z]) or "", toZone(z))
+			local h, open = zoneHead(l, 4, y, lw - 4, z, inZone[z] and tally(inZone[z]) or "", "all/" .. z)
+			y = y + h
 			table.sort(zones[z], function(a, b)
 				local ka, kb = a.kind == "zone" and 1 or 0, b.kind == "zone" and 1 or 0
 				if ka ~= kb then return ka < kb end
 				return a.name < b.name
 			end)
-			for _, p in ipairs(zones[z]) do
+			for _, p in ipairs(open and zones[z] or {}) do
 				-- a zone's own row only when somebody summons "to the zone", or when it is all there is
 				if p.kind ~= "zone" or #zones[z] == 1 or of(p.name) then y = y + placeRow(l, 4, y, lw - 4, p, of(p.name)) end
 			end
@@ -650,9 +686,12 @@ local function rideView(f, c)
 	c:Text(10, 91, W1 - 20, w.sub or "", 11, C.grey, "CENTER")
 	c:Pic(60, 114, W1 - 120, 14, "divider")
 	c:Text(10, 142, W1 - 20, W.PlaceLabel(r.dest) .. ", " .. ((r.guildRide or r.gifted) and L["free"] or K.Money(r.price)), 15, C.white, "CENTER")
-	c:Text(10, 164, W1 - 20, W.Str(r.service) or K.Short(r.driver, "driver"), 12, C.grey, "CENTER")
 	local d = W.drivers[r.driverKey or ""]
+	local _, _, tw = c:Text(10, 164, W1 - 20, W.Str(r.service) or K.Short(r.driver, "driver"), 12, C.grey, "CENTER")
+	if d and K.Badge(d.badge) then c:Slot((W1 - tw) / 2 - 28, 160, 22, K.Face(d.badge)) end
+	local gift = d and d.gift and W.Drive.Amenity.Words(d.gift, d.giftMany) or nil
 	if d and d.note then c:Text(10, 182, W1 - 20, d.note, 11, C.note, "CENTER") end
+	if gift then c:Text(10, d.note and 197 or 182, W1 - 20, gift, 11, C.note, "CENTER") end
 	local at = over and 5 or AT[r.state] or 1
 	for i, name in ipairs(STEPS) do
 		local x = 32 + (i - 1) * 90

@@ -1740,6 +1740,8 @@ end
 -- (spec B12 v2) Her own table header named her place: one voice of hers for Net.ChannelSlots.noteNamed, when that module is in.
 local SLOTS = "Net.ChannelSlots" -- (a name, not a literal W.Mod: the module comes with the channel walk's branch)
 local function noteNamed(key, place)
+	local d = place and W.drivers[key]
+	if d and W.WyftDriver and W.WyftDriver(d.ver) then return W.WyftNamed(key, place) end -- (a place in Wyft's list)
 	local cs = place and W.modules[SLOTS] and W.Mod(SLOTS)
 	if cs and type(cs.noteNamed) == "function" then pcall(cs.noteNamed, key, place) end
 end

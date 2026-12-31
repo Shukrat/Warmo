@@ -11,7 +11,7 @@ W.Module("Kit.Shell", { "Kit.Look" })
 local K = W.Kit
 local C, L = K.C, W.L
 
-local WIDE, TALL, HEAD, IN = 396, 540, 32, 14 -- the window; how far the orb's middle is below its top edge
+local WIDE, TALL, HEAD, IN = 424, 540, 32, 14 -- the window; how far the orb's middle is below its top edge
 K.WIDE, K.TALL, K.HEAD = WIDE, TALL, HEAD
 local TABS = { "Ride", "Drive", "Crew", "Gold" }
 
@@ -577,14 +577,15 @@ function K.SyncMinimap()
 	if not Minimap then return end
 	if not mini then
 		mini = CreateFrame("Button", "WuberMinimapButton", Minimap)
-		mini:SetSize(32, 32)
+		mini:SetSize(28, 28) -- its rim is then as wide as the game's own minimap buttons'
 		mini:SetFrameStrata("MEDIUM")
 		mini:SetFrameLevel(8)
 		local t = mini:CreateTexture(nil, "ARTWORK")
 		t:SetAllPoints()
 		t:SetTexture("Interface\\AddOns\\Warmo\\Media\\icon")
 		local hi = mini:CreateTexture(nil, "HIGHLIGHT")
-		hi:SetAllPoints()
+		hi:SetPoint("CENTER")
+		hi:SetSize(42, 42) -- the light starts at the rim
 		hi:SetTexture(K.MEDIA .. "glow")
 		hi:SetBlendMode("ADD")
 		hi:SetVertexColor(1, 0.85, 0.4, 0.7)

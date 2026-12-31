@@ -62,6 +62,7 @@ local PAGES = {
 	{ "DRIVING", "How you appear", "Your line in the driver list, for everybody on the network.", function() return {
 		{ name = "Riders see this", draw = "me" },
 		{ name = "Your line", rows = {
+			{ kind = "face", name = "Your picture" },
 			write("Name riders see", "service", 24, function() return W.Str(W.Char().service) or "" end, function(v)
 				local ok, why = DR().SetService(v)
 				st.why.service = ok == false and W.Lf("Not saved: %s", W.SpamReason and tostring(why) or tostring(why)) or nil
@@ -71,7 +72,7 @@ local PAGES = {
 				st.why.note = v ~= "" and not clean and L["Not saved: only letters, digits and plain signs, and no links."] or nil
 				if clean or v == "" then W.Char().driverNote = clean W.Fire("SETTINGS", "driverNote") end
 			end),
-			{ kind = "check", name = "Say the gift in my note", get = function() return W.Char().giftNote ~= false end, set = function(v) W.Char().giftNote = v W.Fire("SETTINGS", "amenity") end },
+			{ kind = "check", name = "Add the gift to my note", get = function() return W.Char().giftNote ~= false end, set = function(v) W.Char().giftNote = v W.Fire("SETTINGS", "amenity") end },
 		} } } end },
 	{ "DRIVING", "Places and gifts", "What each place costs, and what riders get.", function() return {
 		{ name = "Your places", draw = "places" },
@@ -303,15 +304,26 @@ local function meCard(l, x, y, w)
 	local d, A = DR(), DR().Amenity
 	local name = W.Str(W.Char().service)
 	if not name or name == "" then name = W.Str(W.myName) or W.Me() end
-	l:Slot(x + 10, y + 8, 32, K.Letter(name), C.lock)
-	l:Text(x + 52, y + 8, 200, name, 13, C.white)
-	l:Text(x + 52, y + 25, w - 160, W.Str(W.DriverList.NoteWire()) or "", 11, C.note)
+	local badge = K.Badge(W.Char().badge)
+	l:Slot(x + 10, y + 8, 32, K.Face(badge, name), badge and C.slot or C.lock)
+	local _, _, tw = l:Text(x + 52, y + 8, 0, name, 13, C.white)
+	local medal, rank = K.Rank(d.RankCount())
+	if medal then
+		l:Pic(x + 58 + tw, y + 9, 14, 14, medal)
+		l:Hit(x + 56 + tw, y + 7, 18, 18, nil, { key = "rank", tip = rank })
+	end
+	-- (what riders on Warmo read: the note, and the gift under it)
+	local own, id, many = W.DriverList.Note(), A.Now()
+	local gift = id and W.Char().giftNote ~= false and A.Words(id, many) or nil
+	local more = own and gift and 15 or 0
+	l:Text(x + 52, y + 25, w - 160, own or gift or "", 11, C.note)
+	if more > 0 then l:Text(x + 52, y + 40, w - 160, gift, 11, C.note) end
 	l:Text(x + w - 150, y + 9, 76, K.Money(W.Char().price), 13, C.bright, "RIGHT")
 	l:Button(x + w - 66, y + 9, 56, 27, L["Book"], nil, { off = true })
-	local own, gift = W.Str(W.Char().driverNote), A.Now()
-	l:Text(x + 10, y + 50, w - 20, gift and own and own ~= "" and #own + #(A.Name(gift) or "") > 24 and L["Your note and the gift share 32 letters. When both don't fit, riders see the gift."]
+	local wire = W.Str(W.DriverList.NoteWire()) or ""
+	l:Text(x + 10, y + 50 + more, w - 20, more > 0 and wire ~= own .. " - " .. gift and "Riders on Wuber or Wyft see 32 letters at most: " .. wire
 		or L["Place, fare and gift come from Places and gifts. The wait is worked out from your riders."], 10, C.muted)
-	return 70
+	return 70 + more
 end
 
 local function placesCard(l, x, y, w)
@@ -362,6 +374,19 @@ local function row(l, x, y, w, r)
 	if r.kind == "words" then
 		l:Text(x + 8, y + 7, w - 16, L[r.name], 11, C.muted)
 		return 28
+	end
+	if r.kind == "face" then
+		local cur, n = W.ValidBadge(W.Char().badge), #W.BADGES + 1
+		l:Text(x + 8, y + 11, w - n * 36 - 20, L[r.name], 12, C.body)
+		for i = 0, #W.BADGES do
+			local id = i == 0 and "" or W.BADGES[i].id
+			local bx = x + w - 10 - (n - i) * 36
+			if id == cur then l:Rect(bx, y + 1, 36, 36, C.on, 1) end
+			l:Slot(bx + 3, y + 4, 30, K.Face(id, W.Str(W.Char().service) or W.Str(W.myName) or W.Me()), id == cur and C.gold or C.slot)
+			l:Hit(bx, y + 1, 36, 36, function() W.Char().badge = id W.Fire("SETTINGS", "badge") end,
+				{ key = "face" .. id, tip = i == 0 and L["The first letter of your name"] or L[W.BADGES[i].name] })
+		end
+		return 40
 	end
 	if r.kind == "check" then
 		l:Check(x + 8, y + 2, w - 18, 24, L[r.name], r.get() and true or false, r.set, { right = true, tip = r.tip and L[r.tip] })
