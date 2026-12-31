@@ -19,8 +19,8 @@ local M = { pins = {}, tags = {} }
 W.Map = M
 
 local PIN = 16                    -- a pin, on either map
-local ASIDE = { 24, 18 }           -- how far right and up of a dungeon: the icon there, and its click, are the game's or another addon's
-local NEAR = 26                   -- so near a place, what the game has there is that place
+local ASIDE = { 13, 10 }           -- how far right and up of a town or dungeon: at the corner of the icon that marks it, whose click isn't ours
+local NEAR = 18                   -- so near a place, what has a tooltip there is that place (or 1.5% of the map, zoomed in)
 local EVERY = 0.5                 -- s: a change among the drivers shows after this at the latest
 local ICON = "Interface\\AddOns\\Warmo\\Media\\icon"
 local ROWS = 8                    -- drivers a card names
@@ -54,7 +54,7 @@ local card
 local function hideCard(owner)
 	if card and (owner == nil or card.owner == owner) then card.owner = nil card:Hide() end
 end
--- extra: one more line; hang: under the game's tooltip (over it, low on the screen), as if it were a part of that
+-- extra: one more line; hang: the tooltip to hang under (over it, low on the screen), as if it were a part of that
 local function showCard(owner, g, extra, hang)
 	if not card then
 		card = CreateFrame("Frame", nil, UIParent)
@@ -95,7 +95,7 @@ local function showCard(owner, g, extra, hang)
 	if hang then
 		local _, y = GetCursorPosition()
 		local low = (W.Num(y) or 0) < (num(UIParent, "GetHeight") or 0) * (num(UIParent, "GetEffectiveScale") or 1) * 0.35
-		if low then card:SetPoint("BOTTOMLEFT", GameTooltip, "TOPLEFT", 0, 1) else card:SetPoint("TOPLEFT", GameTooltip, "BOTTOMLEFT", 0, -1) end
+		if low then card:SetPoint("BOTTOMLEFT", hang, "TOPLEFT", 0, 1) else card:SetPoint("TOPLEFT", hang, "BOTTOMLEFT", 0, -1) end
 	else
 		card:SetPoint("BOTTOMLEFT", owner, "TOPRIGHT", 4, 2)
 	end
@@ -149,6 +149,23 @@ local function fromWorld(cont, wx, wy, map)
 	return x, y, W.Num(a)
 end
 
+-- The spots Core.Places has wrong for a pin: Dire Maul's is amid its three doors, Blackrock Mountain's is its way in.
+local SPOT = { ["Dire Maul"] = { 1444, 0.626, 0.284 }, ["Blackrock Mountain"] = { 1428, 0.294, 0.383 } }
+-- A town's flight master, in world yards: right on any size of map (the towns' percentages are from an older game's maps).
+local function master(p)
+	local T = p.kind == "town" and type(W.TAXI) == "table" and W.TAXI.nodes
+	if not T then return nil end
+	local mine, any = UnitFactionGroup("player") == "Alliance" and "A" or "H", nil
+	local name = p.name == "Feathermoon Stronghold" and "Feathermoon" or p.name
+	for _, n in pairs(T) do
+		if n[1] == name then
+			if n[5]:find(mine, 1, true) then return n[2], n[3], n[4] end
+			any = n
+		end
+	end
+	if any then return any[2], any[3], any[4] end
+end
+
 -- Where a group stands: its place's own spot; for a whole zone, or a place that isn't known, where the first driver is who says so.
 local function standing(g)
 	local p = W.ExactPlace(g.place)
@@ -159,6 +176,12 @@ local function standing(g)
 		end
 	end
 	if not p then return nil end
+	if SPOT[p.name] then return unpack(SPOT[p.name]) end
+	local mc, mx, my = master(p)
+	if mc then
+		local x, y, id = fromWorld(mc, mx, my, p.mapID)
+		if x and x >= 0 and x <= 1 and y >= 0 and y <= 1 then return p.mapID or id, x, y end
+	end
 	if p.mapID and p.x and p.y then return p.mapID, p.x, p.y end
 	if p.at then return p.at[1], p.at[2], p.at[3] end
 	local cont, wx, wy = W.PlaceWorld(p) -- (a town of which only the flight master is known)
@@ -284,7 +307,14 @@ local function pointer()
 	x, y = ok and W.Num(x), ok and W.Num(y)
 	if x and y then return x / k, y / k end
 end
-local function gameTip() return get(rawget(_G, "GameTooltip"), "IsShown") == true end
+-- the tooltip shown on a map now: Leatrix Maps has one of its own for its dungeons and flight points
+local TIPS = { "LeaMapsPOITooltip", "GameTooltip" }
+local function gameTip()
+	for _, name in ipairs(TIPS) do
+		local t = rawget(_G, name)
+		if get(t, "IsShown") == true then return t end
+	end
+end
 -- is the pointer on something that is part of this map (not on a window over it)?
 local function onMap(map)
 	local ok, list = pcall(GetMouseFoci)
@@ -297,31 +327,42 @@ local function onMap(map)
 end
 -- the pin of the place where the game shows a tooltip of its own now
 local function near()
-	if used == 0 or not gameTip() then return nil end
+	local tip = used > 0 and gameTip()
+	if not tip then return nil end
 	local map, child = canvas()
 	if not onMap(map) then return nil end
 	local x, y = pointer()
 	local l, t, w, h = num(child, "GetLeft"), num(child, "GetTop"), num(child, "GetWidth"), num(child, "GetHeight")
 	local k = (num(child, "GetEffectiveScale") or 1) / (num(UIParent, "GetEffectiveScale") or 1)
 	if not (x and l and t and w and h) then return nil end
-	local best, least = nil, NEAR ^ 2
+	local best, least = nil, math.max(NEAR, 0.015 * w * k) ^ 2
 	for i = 1, used do
 		local p = M.pins[i]
 		local d = ((l + p.nx * w) * k - x) ^ 2 + ((t - p.ny * h) * k - y) ^ 2
 		if d <= least then best, least = p, d end
 	end
-	return best
+	return best, tip
 end
 -- the card for what the pointer is on: a pin of ours, or the game's tooltip beside one
 function M.Point()
 	local p, hang = under(), nil
-	if not p then
-		p = near()
-		hang = p and true or nil
+	if p then
+		hang = gameTip() -- (Leatrix Maps goes by where the pointer is, so its tooltip can be up as well)
+		if hang and get(hang, "GetName") ~= TIPS[1] then hang = nil end
+	else
+		p, hang = near()
 	end
 	if p then
 		if card == nil or card.owner ~= p or card.hang ~= hang then showCard(p, p.group, nil, hang) end
 	elseif card and card.owner and isPin[card.owner] then hideCard() end
+end
+
+-- The game numbers its pins from 2000 up, whatever the map's own level is, and other addons lay whole pictures of the land in among
+-- them (Leatrix Maps: about 2003), so lower than that a pin is faded or gone. The top of the game's pins, and no higher: what covers the
+-- whole map (a dungeon's map) is over that. Only read.
+local function pinLevel(map)
+	local ok, v = pcall(function() return map:GetPinFrameLevelsManager():GetValidFrameLevel("PIN_FRAME_LEVEL_TOPMOST") end)
+	return ok and W.Num(v) or 2500
 end
 
 function M.Refresh()
@@ -333,7 +374,7 @@ function M.Refresh()
 	was.map = shown
 	if not shown or not on() then return clear() end
 	local n = 0
-	local level = (num(child, "GetFrameLevel") or 1) + 500
+	local level = pinLevel(map)
 	local api = rawget(_G, "OpenMapAPI")
 	if type(api) == "table" and api.major == 1 and api.ArtTopLevel then
 		local ok, top = pcall(api.ArtTopLevel)
@@ -346,8 +387,8 @@ function M.Refresh()
 			n = n + 1
 			local p = pinAt(n, child)
 			local known = W.ExactPlace(g.place)
-			p.nx, p.ny, p.group, p.aside = x, y, g, known ~= nil and known.kind == "dungeon"
-			p:SetFrameLevel(math.min(9000, level + n))
+			p.nx, p.ny, p.group, p.aside = x, y, g, known ~= nil and (known.kind == "dungeon" or known.kind == "town")
+			p:SetFrameLevel(math.min(9000, level))
 			p.icon:SetDesaturated(not g.open)
 			p:Show()
 		end
@@ -511,13 +552,14 @@ end
 function M.PointFlight(map)
 	if not holder or not holder:IsShown() then return end
 	local x, y, hit = nil, nil, nil
-	if gameTip() and onMap(map) then x, y = pointer() end
+	local tip = gameTip()
+	if tip and onMap(map) then x, y = pointer() end
 	for _, t in ipairs(M.tags) do
 		local r = t.point
 		if x and t:IsShown() and x >= r[1] and x <= r[2] and y >= r[3] and y <= r[4] then hit = t end
 	end
 	if hit then
-		if card == nil or card.owner ~= hit or not card.hang then showCard(hit, hit.group, hit.extra, true) end
+		if card == nil or card.owner ~= hit or card.hang ~= tip then showCard(hit, hit.group, hit.extra, tip) end
 	elseif card and card.hang and card.owner and not isPin[card.owner] then hideCard() end
 end
 

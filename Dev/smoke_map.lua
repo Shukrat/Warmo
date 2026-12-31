@@ -23,7 +23,7 @@ w:advance(90)
 local on = pins()
 check(#on == 1 and on[1].group.place == "Ratchet", "only the map open: the driver is found, one pin (" .. #on .. ")")
 local p = on[1]
-check(math.abs(p.nx - 0.627) < 0.001 and math.abs(p.ny - 0.370) < 0.001, "at Ratchet on the Barrens map")
+check(math.abs(p.nx - 0.627) < 0.001 and math.abs(p.ny - 0.370) < 0.001, "at Ratchet on the Barrens map (its flight master)")
 local row = select(2, next(W.drivers))
 map:SetMapID(1414) w:advance(0.3) check(#pins() == 1, "on Kalimdor too: " .. (pins()[1] and ("%.3f %.3f"):format(pins()[1].nx, pins()[1].ny) or "-"))
 map:SetMapID(1415) w:advance(0.3) check(#pins() == 0, "not on the Eastern Kingdoms")
@@ -58,7 +58,7 @@ if strat then
 	icon:SetSize(24, 24) icon:SetPoint("CENTER", child, "TOPLEFT", strat.nx * child:GetWidth(), -strat.ny * child:GetHeight()) icon:EnableMouse(true)
 	local k = child:GetEffectiveScale()
 	local cx, cy = (child:GetLeft() + strat.nx * child:GetWidth()) * k, (child:GetTop() - strat.ny * child:GetHeight()) * k
-	check(strat.px - strat.nx * child:GetWidth() >= 23.9, "it stands beside the game's icon, not on it")
+	check(strat.px - strat.nx * child:GetWidth() >= 12.9, "it stands beside the game's icon, not on it")
 	env.GetCursorPosition = function() return cx, cy end
 	local function shownCard() for _, f in ipairs(r.frames) do if f.rows and f.foot and f:IsShown() then return f end end end
 	r.mouseOver = icon w:advance(0.2) check(shownCard() == nil, "no tooltip of the game: no card")
@@ -69,10 +69,15 @@ if strat then
 	check(c ~= nil and c.foot:GetText():find("|T", 1, true) ~= nil, "it shows which icon to click")
 	r:fire("GLOBAL_MOUSE_DOWN", "LeftButton") r:fire("GLOBAL_MOUSE_UP", "LeftButton") w:advance(0.2) check(not K.IsShown(), "a click on the dungeon's icon isn't ours")
 	check(env.GameTooltip:NumLines() == 1, "nothing is written in the game's tooltip")
-	W.Fire("DRIVERS") w:advance(0.7) check(shownCard() == c and c.hang == true, "it stays when the list changes")
+	W.Fire("DRIVERS") w:advance(0.7) check(shownCard() == c and c.hang == r.env.GameTooltip, "it stays when the list changes")
 	cx = cx + 60 w:advance(0.2) check(shownCard() == nil, "somewhere else on the map: gone") cx = cx - 60
 	r.mouseOver = K.win or env.UIParent w:advance(0.2) check(shownCard() == nil, "something else in front of the map: none")
 	r.mouseOver = icon w:advance(0.2) check(shownCard() ~= nil, "and back") env.GameTooltip:Hide() w:advance(0.2) check(shownCard() == nil, "the game's tooltip shuts: so does the card")
+	-- Leatrix Maps' own tooltip
+	local lea = env.CreateFrame("GameTooltip", "LeaMapsPOITooltip", env.UIParent, "GameTooltipTemplate")
+	lea:SetOwner(icon, "ANCHOR_RIGHT") lea:SetText("Stratholme (Main Gate)") lea:Show() w:advance(0.2)
+	c = shownCard() check(c ~= nil and c.hang == lea and select(2, c:GetPoint(1)) == lea, "Leatrix Maps' tooltip: the card hangs on that") lea:Hide() w:advance(0.2)
+	check(strat:GetFrameLevel() >= 2100, "over the pictures other addons lay on the map (level " .. strat:GetFrameLevel() .. ")")
 	r.mouseOver = nil icon:Hide()
 end
 W.drivers["zed-three"] = nil W.Fire("DRIVERS") map:SetMapID(1414) w:advance(0.7) on = pins() a, b = on[1], on[2] if a.group.place ~= "Ratchet" then a, b = b, a end
