@@ -5,9 +5,9 @@ Both are under the GNU General Public License, version 3 only (see `LICENSE`). W
 It speaks Wuber's network, so everybody on it can see and book each other. Run only one of them.
 
 ## 1.0.3 (31 December 2026)
-- Back: summons on the world map and on the flight master's map (`Kit/Map.lua`, after Wuber's `UI/Map` and `UI/FlightPins.lua`). One pin a
-  place, with the lowest fare and how many drivers, for whoever the Ride tab lists. No route line, no dimming, no "Ride here" button.
-- The world map being open makes the engine look for drivers again (`W.Map.OpenFor`, Net/Discovery.lua), within Wuber's own limits.
+- Back, off by default: summons on the world map and on the flight master's map (`Kit/Map.lua`, after Wuber's `UI/Map` and
+  `UI/FlightPins.lua`). One small portal a place, for whoever the Ride tab lists. No price tags, rings, route line, dimming or "Ride here".
+- With that on, an open world map makes the engine look for drivers again (`W.Map.OpenFor`, Net/Discovery.lua), within Wuber's own limits.
 
 ## 1.0.2 (31 December 2026)
 - A driver's row has a line under the name only if they wrote a note or give a gift. It used to fill in the character's name; that is

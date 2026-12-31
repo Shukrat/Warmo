@@ -147,8 +147,7 @@ local PAGES = {
 			mine("Show my favorite drivers first", "favFirst", true), mine("Show drivers whose group is full", "showFull", false), base("Show warlocks who only advertise in chat", "heardSellers"),
 		} },
 		{ name = "On the maps", rows = {
-			base("Show summons on the world map", "mapPins", "A portal on every place somebody summons to, with the lowest fare. Click it to book."),
-			base("Show summons on the flight map", "flightOffers", "The lowest fare beside every flight point somebody summons to."),
+			mine("Show summons on the maps", "maps", false, "A small portal on every place somebody summons to, on the world map and the flight master's map. Point at it for who and how much, click it to book.", function() W.Fire("SETTINGS", "maps") end),
 		} },
 		{ name = "Once I have booked", rows = {
 			base("Accept my driver's group invite", "autoAccept"), base("Leave the group after I pay", "autoLeave"),

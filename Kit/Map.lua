@@ -1,7 +1,8 @@
 -- Module: Kit.Map
--- Purpose: where people offer summons, on the game's two maps: a portal with the fare on every such place of the world map, and a fare
+-- Purpose: where people offer summons, on the game's two maps: a small portal on every such place of the world map, and one
 --   beside every such flight point of the flight master's map. Both show what the Ride tab lists, with its filters. Point at one for
---   who is there; a click opens the place on Ride. After Wuber's UI/Map and UI/FlightPins.lua, one pin a place.
+--   who is there and the fares; a click opens the place on Ride. Off until the player turns it on (Settings > Booking, K.DB().maps).
+--   After Wuber's UI/Map and UI/FlightPins.lua, one pin a place.
 -- API: W.Map.OpenFor (the engine looks for drivers while the world map stays open: Net.Discovery), W.Map.Refresh, W.Map.pins, W.Map.tags
 -- Uses: Kit.Ride
 -- Later: OpenMap's API (optional)
@@ -15,11 +16,12 @@ local C, L = K.C, W.L
 local M = { pins = {}, tags = {} }
 W.Map = M
 
-local PIN, FOOT = 26, 22          -- a pin, and the room under it: the fare, clear of the glow of the next pin
+local PIN = 16                    -- a pin, on either map
 local EVERY = 0.5                 -- s: a change among the drivers shows after this at the latest
 local ICON = "Interface\\AddOns\\Warmo\\Media\\icon"
-local GLOW = { 0.72, 0.42, 1, 0.9 }
 local ROWS = 8                    -- drivers a card names
+
+local function on() return K.DB().maps == true end
 
 local function get(f, how, ...)
 	if type(f) ~= "table" or type(f[how]) ~= "function" then return nil end
@@ -30,28 +32,18 @@ local function num(f, how) return W.Num(get(f, how)) end
 
 local function fareOf(d) return not d.me and W.GuildRideWith(d) and 0 or W.Num(d.price) or 0 end
 
--- The places somebody summons to: { place, list, low = the lowest fare, open = somebody there has room, fav }
+-- The places somebody summons to: { place, list, open = somebody there has room }
 local function offers()
 	local out = K.OpenPlaces()
 	for _, g in ipairs(out) do
-		g.low, g.open, g.fav = nil, false, false
-		for _, d in ipairs(g.list) do
-			if d.state == "open" then g.open = true end
-			if not d.me and W.IsFav(d.key) then g.fav = true end
-		end
-		for _, d in ipairs(g.list) do
-			if d.state == "open" or not g.open then
-				local p = fareOf(d)
-				if not g.low or p < g.low then g.low = p end
-			end
-		end
+		g.open = false
+		for _, d in ipairs(g.list) do if d.state == "open" then g.open = true end end
 	end
 	return out
 end
-local function fareWords(g) return g.low == 0 and L["free"] or K.Money(g.low) end
 
 ---------------------------------------------------------------------------
--- The card beside a pin or a fare
+-- The card beside a pin
 ---------------------------------------------------------------------------
 
 local card
@@ -195,22 +187,6 @@ local ticker, shownAt, used = nil, nil, 0
 local was = {}
 local isPin = {}
 
-local function pic(f, file, size, layer, sub, c)
-	local t = f:CreateTexture(nil, layer, nil, sub)
-	t:SetTexture(file)
-	t:SetSize(size, size)
-	t:SetPoint("CENTER", f, "CENTER", 0, 0)
-	if c then t:SetVertexColor(c[1], c[2], c[3], c[4] or 1) end
-	return t
-end
-local function plate(f, fs) -- dark under words that lie on the map
-	local t = f:CreateTexture(nil, "ARTWORK", nil, 1)
-	t:SetColorTexture(0.043, 0.031, 0.055, 0.8)
-	t:SetPoint("TOPLEFT", fs, "TOPLEFT", -4, 2)
-	t:SetPoint("BOTTOMRIGHT", fs, "BOTTOMRIGHT", 4, -2)
-	return t
-end
-
 local function pinAt(i, child)
 	local p = M.pins[i]
 	if not p then
@@ -218,17 +194,9 @@ local function pinAt(i, child)
 		p:SetParent(child)
 		p:SetSize(PIN, PIN)
 		p:EnableMouse(true) -- (so that a click on it isn't one on the map)
-		p.glow = pic(p, K.MEDIA .. "glow", PIN * 1.75, "BACKGROUND", 0, GLOW)
-		p.icon = pic(p, ICON, PIN, "ARTWORK", 0)
-		p.fare = K.NewText(p, 11, C.bright, "CENTER")
-		p.fare:SetPoint("TOP", p, "BOTTOM", 0, -1)
-		plate(p, p.fare)
-		p.disc = pic(p, K.MEDIA .. "dot", 15, "OVERLAY", 1, { 0.043, 0.031, 0.055, 1 })
-		p.count = K.NewText(p, 10, C.white, "CENTER")
-		p.heart = pic(p, K.MEDIA .. "heart", 11, "OVERLAY", 2, C.gold)
-		p.disc:ClearAllPoints() p.disc:SetPoint("CENTER", p, "TOPRIGHT", -2, -3)
-		p.count:SetDrawLayer("OVERLAY", 3) p.count:SetPoint("CENTER", p.disc, "CENTER", 0, 0)
-		p.heart:ClearAllPoints() p.heart:SetPoint("CENTER", p, "TOPLEFT", 2, -3)
+		p.icon = p:CreateTexture(nil, "ARTWORK")
+		p.icon:SetTexture(ICON)
+		p.icon:SetAllPoints(p)
 		isPin[p], M.pins[i] = true, p
 	end
 	return p
@@ -237,12 +205,12 @@ end
 local function canvas()
 	local map = rawget(_G, "WorldMapFrame")
 	local sc = type(map) == "table" and map.ScrollContainer
-	return map, type(sc) == "table" and type(sc.Child) == "table" and sc.Child or nil, sc
+	return map, type(sc) == "table" and type(sc.Child) == "table" and sc.Child or nil
 end
 
 -- Pins of near places are pushed apart, each half of the overlap, the way that needs less: every one can be read and clicked.
 local function spread(n, size)
-	local dx, dy = size + 20, size + FOOT -- (two fares side by side)
+	local dx, dy = size + 1, size + 1
 	for _ = 1, 16 do
 		local moved = false
 		for i = 1, n - 1 do
@@ -267,16 +235,16 @@ local function spread(n, size)
 	end
 end
 
--- the pins in their places, the same size on the screen at any zoom, smaller on a small map
-local function place(child, w, h, s, fit)
+-- the pins in their places, the same size on the screen at any zoom
+local function place(child, w, h, s)
 	for i = 1, used do
 		local p = M.pins[i]
-		p.px, p.py = p.nx * w * s / fit, p.ny * h * s / fit
+		p.px, p.py = p.nx * w * s, p.ny * h * s
 	end
 	spread(used, PIN)
 	for i = 1, used do
 		local p = M.pins[i]
-		p:SetScale(fit / s)
+		p:SetScale(1 / s)
 		p:ClearAllPoints()
 		p:SetPoint("CENTER", child, "TOPLEFT", p.px, -p.py)
 	end
@@ -300,11 +268,11 @@ end
 function M.Refresh()
 	was.at = GetTime()
 	was.due = nil
-	local map, child, sc = canvas()
+	local map, child = canvas()
 	if not (child and ticker and get(map, "IsShown") == true) then return clear() end
 	local shown = num(map, "GetMapID")
 	was.map = shown
-	if not shown or W.db.mapPins == false then return clear() end
+	if not shown or not on() then return clear() end
 	local n, over = 0, card and card.owner and isPin[card.owner] and card.owner.group and card.owner.group.place
 	local level = (num(child, "GetFrameLevel") or 1) + 500
 	local api = rawget(_G, "OpenMapAPI")
@@ -320,42 +288,34 @@ function M.Refresh()
 			local p = pinAt(n, child)
 			p.nx, p.ny, p.group = x, y, g
 			p:SetFrameLevel(math.min(9000, level + n))
-			p.fare:SetText(fareWords(g))
-			local ink = g.open and C.bright or C.muted
-			p.fare:SetTextColor(ink[1], ink[2], ink[3], 1)
 			p.icon:SetDesaturated(not g.open)
-			p.glow:SetShown(g.open)
-			p.count:SetText(#g.list > 1 and tostring(math.min(99, #g.list)) or "")
-			p.disc:SetShown(#g.list > 1)
-			p.heart:SetShown(g.fav)
 			p:Show()
 		end
 	end
 	for i = n + 1, used do M.pins[i]:Hide() M.pins[i].group = nil end
 	used, was.w = n, nil -- (put in place again)
-	M.Layout(child, sc)
+	M.Layout(child)
 	hideCard(over and card.owner or false)
 	local p = over and under()
 	if p then showCard(p, p.group) end
 end
 
-function M.Layout(child, sc)
+function M.Layout(child)
 	if used == 0 then return end
 	local w, h, s = num(child, "GetWidth"), num(child, "GetHeight"), num(child, "GetScale")
 	if not (w and h and s and w > 0 and h > 0 and s > 0) then return end
-	local tall = num(sc, "GetHeight") or 600
-	local fit = math.max(0.75, math.min(1, tall / 600))
-	if w == was.w and h == was.h and s == was.s and fit == was.fit then return end
-	was.w, was.h, was.s, was.fit = w, h, s, fit
-	place(child, w, h, s, fit)
+	if w == was.w and h == was.h and s == was.s then return end
+	was.w, was.h, was.s = w, h, s
+	place(child, w, h, s)
 end
 
 local function tick(_, dt)
-	local map, child, sc = canvas()
+	if not on() and used == 0 then return end
+	local map, child = canvas()
 	if not child then return end
 	if num(map, "GetMapID") ~= was.map then return M.Refresh() end
 	if was.due and GetTime() - (was.at or 0) >= EVERY then return M.Refresh() end
-	M.Layout(child, sc)
+	M.Layout(child)
 	was.mouse = (was.mouse or 0) + (W.Num(dt) or 0)
 	if was.mouse < 0.05 then return end
 	was.mouse = 0
@@ -368,7 +328,7 @@ end
 -- For how many seconds the world map has been open with the pins on, or nil
 function M.OpenFor()
 	local map = canvas()
-	if not (ticker and shownAt) or W.db.mapPins == false or get(map, "IsShown") ~= true then return nil end
+	if not (ticker and shownAt) or not on() or get(map, "IsShown") ~= true then return nil end
 	return math.max(0, GetTime() - shownAt)
 end
 
@@ -381,11 +341,10 @@ W.On("GLOBAL_MOUSE_UP", function(button)
 end)
 
 ---------------------------------------------------------------------------
--- The flight master's map: a fare beside every flight point somebody summons to
+-- The flight master's map: the same portal beside every flight point somebody summons to
 ---------------------------------------------------------------------------
 
 local holder
-local TAG = 20
 local function rect(f)
 	if get(f, "IsVisible") ~= true then return nil end
 	local l, r, t, b = num(f, "GetLeft"), num(f, "GetRight"), num(f, "GetTop"), num(f, "GetBottom")
@@ -401,25 +360,19 @@ local function tagAt(i)
 	local t = M.tags[i]
 	if t then return t end
 	t = CreateFrame("Button", nil, holder)
-	t:SetHeight(TAG)
-	K.Panel(t)
-	t.icon = pic(t, ICON, 15, "ARTWORK", 0)
-	t.icon:ClearAllPoints() t.icon:SetPoint("LEFT", t, "LEFT", 3, 0)
-	t.words = K.NewText(t, 11, C.bright)
-	t.words:SetPoint("LEFT", t.icon, "RIGHT", 4, 0)
-	t.ring = holder:CreateTexture(nil, "ARTWORK")
-	t.ring:SetTexture(K.MEDIA .. "glow")
-	t.ring:SetVertexColor(GLOW[1], GLOW[2], GLOW[3], 1)
-	t.ring:SetSize(36, 36)
+	t:SetSize(PIN, PIN)
+	t.icon = t:CreateTexture(nil, "ARTWORK")
+	t.icon:SetTexture(ICON)
+	t.icon:SetAllPoints(t)
 	t:RegisterForClicks("LeftButtonUp")
-	t:SetScript("OnEnter", function(self) W.Safe("flight fare", showCard, self, self.group, self.extra) end)
+	t:SetScript("OnEnter", function(self) W.Safe("flight pin", showCard, self, self.group, self.extra) end)
 	t:SetScript("OnLeave", function(self) hideCard(self) end)
-	t:SetScript("OnClick", function(self) W.Safe("flight fare", open, self.group.place, self.map) end)
+	t:SetScript("OnClick", function(self) W.Safe("flight pin", open, self.group.place, self.map) end)
 	M.tags[i] = t
 	return t
 end
 local function putAway(from)
-	for i = from, #M.tags do local t = M.tags[i] t:Hide() t.ring:Hide() hideCard(t) end
+	for i = from, #M.tags do local t = M.tags[i] t:Hide() hideCard(t) end
 	if from == 1 and holder then holder:Hide() end
 end
 
@@ -430,9 +383,10 @@ local function placeKey(name)
 end
 
 local function flight(map)
+	if not on() then return putAway(1) end
 	local mr = rect(map)
 	local count = type(NumTaxiNodes) == "function" and W.Num(NumTaxiNodes()) or 0
-	if not mr or count < 1 or W.db.flightOffers == false then return putAway(1) end
+	if not mr or count < 1 then return putAway(1) end
 	local by = {}
 	for _, g in ipairs(offers()) do by[W.NormPlace(g.place)] = g end
 	if next(by) == nil then return putAway(1) end
@@ -454,16 +408,14 @@ local function flight(map)
 			if key and by[key] then
 				local kind = TaxiNodeGetType and W.Str(TaxiNodeGetType(i)) or ""
 				hits[#hits + 1] = { r = r, g = by[key], far = kind == "DISTANT" or kind == "NONE" }
-				by[key] = nil -- (a place with two flight points: one fare)
-				local cx, cy = (r[1] + r[2]) / 2, (r[3] + r[4]) / 2 -- (its ring is kept free as well)
-				r[1], r[2], r[3], r[4] = math.min(r[1], cx - 14), math.max(r[2], cx + 14), math.min(r[3], cy - 14), math.max(r[4], cy + 14)
+				by[key] = nil -- (a place with two flight points: one portal)
 			end
 			full[#full + 1] = r
 		end
 	end
 	if #hits == 0 then return putAway(1) end
 	if not holder then
-		holder = CreateFrame("Frame", "WarmoFlightFares", UIParent)
+		holder = CreateFrame("Frame", "WarmoFlightPins", UIParent)
 		holder:SetAllPoints(UIParent)
 		holder:EnableMouse(false)
 	end
@@ -473,31 +425,26 @@ local function flight(map)
 	local n = 0
 	for _, e in ipairs(hits) do
 		local t = tagAt(n + 1)
-		t.words:SetText(fareWords(e.g) .. (#e.g.list > 1 and K.Hex(C.muted) .. "  x" .. #e.g.list .. "|r" or ""))
-		local w = math.ceil(W.Num(t.words:GetStringWidth()) or 30) + 29
 		local r, cx, cy = e.r, (e.r[1] + e.r[2]) / 2, (e.r[3] + e.r[4]) / 2
 		local at
 		for step = 0, 3 do
-			local d = 2 + step * 10
-			for _, c in ipairs({ { r[2] + d, cy - TAG / 2 }, { r[1] - d - w, cy - TAG / 2 }, { cx - w / 2, r[4] + d }, { cx - w / 2, r[3] - d - TAG },
-				{ r[2] + d, r[4] }, { r[2] + d, r[3] - TAG }, { r[1] - d - w, r[4] }, { r[1] - d - w, r[3] - TAG } }) do
-				local box = { c[1], c[1] + w, c[2], c[2] + TAG }
+			local d, half = 1 + step * 8, PIN / 2
+			for _, c in ipairs({ { r[2] + d, cy - half }, { r[1] - d - PIN, cy - half }, { cx - half, r[4] + d }, { cx - half, r[3] - d - PIN },
+				{ r[2] + d, r[4] }, { r[2] + d, r[3] - PIN }, { r[1] - d - PIN, r[4] }, { r[1] - d - PIN, r[3] - PIN } }) do
+				local box = { c[1], c[1] + PIN, c[2], c[2] + PIN }
 				if not at and box[1] >= art[1] and box[2] <= art[2] and box[3] >= art[3] and box[4] <= art[4] and not meets(box, full) then at = box end
 			end
 		end
 		if at then
 			n = n + 1
 			full[#full + 1] = at
-			t:SetWidth(w)
+			t.icon:SetDesaturated(not e.g.open)
 			t:ClearAllPoints()
 			t:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", at[1], at[3])
-			t.ring:ClearAllPoints()
-			t.ring:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx, cy)
 			local secs = not e.far and W.Num((W.FlightTime(nil, e.g.place))) or nil
 			t.group, t.map = e.g, map
 			t.extra = e.far and L["You can't fly there from here."] or secs and secs > 0 and W.Lf("Flying takes about %d min", math.max(1, math.floor(secs / 60 + 0.5))) or nil
 			t:Show()
-			t.ring:SetShown(not meets({ cx - 14, cx + 14, cy - 14, cy + 14 }, { rect(K.win) }))
 			if card and card.owner == t then showCard(t, t.group, t.extra) end
 		end
 	end
@@ -532,7 +479,7 @@ local function attach()
 				left, age = left - dt, age + dt
 				if left > 0 then return end
 				left = age < 1 and 0.1 or EVERY
-				W.Safe("flight fares", flight, f)
+				W.Safe("flight pins", flight, f)
 			end)
 			t:SetParent(f)
 		end

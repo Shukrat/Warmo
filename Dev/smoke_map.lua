@@ -13,6 +13,8 @@ for _, h in ipairs({ h1, h2 }) do h.W.Drive.AnswerOffer("Anita Lift", true) end
 w:advance(4)
 d.W.Kit.Char().learned = true
 d.W.Kit.Open("Drive") check(d.W.Kit.SetOnline(true), "the driver is online")
+w:openMap(r, 1413) w:advance(1) check(M.OpenFor() == nil, "off until turned on: the engine isn't told") map:Hide()
+K.DB().maps = true
 check(M.OpenFor() == nil, "map shut: nobody is looked for")
 local function pins() local o = {} for _, p in ipairs(M.pins) do if p:IsShown() and p:IsVisible() then o[#o + 1] = p end end return o end
 w:openMap(r, 1413) w:advance(1)
@@ -23,7 +25,6 @@ check(#on == 1 and on[1].group.place == "Ratchet", "only the map open: the drive
 local p = on[1]
 check(math.abs(p.nx - 0.627) < 0.001 and math.abs(p.ny - 0.370) < 0.001, "at Ratchet on the Barrens map")
 local row = select(2, next(W.drivers))
-check(p.fare:GetText() == K.Money(row.price), "says the fare: " .. tostring(p.fare:GetText()))
 map:SetMapID(1414) w:advance(0.3) check(#pins() == 1, "on Kalimdor too: " .. (pins()[1] and ("%.3f %.3f"):format(pins()[1].nx, pins()[1].ny) or "-"))
 map:SetMapID(1415) w:advance(0.3) check(#pins() == 0, "not on the Eastern Kingdoms")
 -- more of them, made up: two at Ratchet, one next door, one full
@@ -39,9 +40,9 @@ on = pins()
 local a, b = on[1], on[2]
 check(#on == 2, "two places, two pins")
 if a and b then
-	check(math.abs(a.px - b.px) >= 45.4 or math.abs(a.py - b.py) >= 47.4, "Ratchet and the Crossroads don't lie on each other")
+	check(math.abs(a.px - b.px) >= 16.4 or math.abs(a.py - b.py) >= 16.4, "Ratchet and the Crossroads don't lie on each other")
 	if a.group.place ~= "Ratchet" then a, b = b, a end
-	check(a.count:GetText() == "2" and a.fare:GetText() == "1g", "Ratchet: 2 drivers, the lowest fare")
+	check(#a.group.list == 2 and a:GetWidth() == 16, "Ratchet: 2 drivers, one small pin")
 end
 local s0 = a:GetScale()
 map.ScrollContainer.Child:SetScale(2) w:advance(0.2)
@@ -67,8 +68,8 @@ r.mouseOver = nil map:Hide() w:advance(0.5)
 check(K.win:GetFrameStrata() == "HIGH" and W.Drive.button:GetFrameStrata() == "HIGH", "map shut: the window is back where it was")
 check(M.OpenFor() == nil and #pins() == 0, "map shut: nothing left")
 K.Close()
-W.db.mapPins = false W.Fire("SETTINGS", "mapPins") w:openMap(r, 1414) w:advance(0.7)
-check(#pins() == 0 and M.OpenFor() == nil, "switched off: none") W.db.mapPins = true W.Fire("SETTINGS", "mapPins") w:advance(0.7) check(#pins() == 2, "switched on: back")
+K.DB().maps = false W.Fire("SETTINGS", "maps") w:openMap(r, 1414) w:advance(0.7)
+check(#pins() == 0 and M.OpenFor() == nil, "switched off: none") K.DB().maps = true W.Fire("SETTINGS", "maps") w:advance(0.7) check(#pins() == 2, "switched on: back")
 K.DB().hideAbove = 2 W.Fire("DRIVERS") w:advance(0.7) check(#pins() == 1, "\"Hide fares above\" counts here too") K.DB().hideAbove = nil
 map:Hide()
 -- the flight map
@@ -82,13 +83,15 @@ w:advance(1)
 local tags = {}
 for _, t in ipairs(M.tags) do if t:IsVisible() then tags[#tags + 1] = t end end
 check(#tags == 2, "flight map: a fare at Ratchet and at the Crossroads (" .. #tags .. ")")
-for _, t in ipairs(tags) do print("      " .. t.group.place .. ": " .. t.words:GetText() .. " | " .. tostring(t.extra)) end
+for _, t in ipairs(tags) do print("      " .. t.group.place .. ": " .. #t.group.list .. " | " .. tostring(t.extra)) end
 if #tags == 2 then
 	local l1, l2 = tags[1]:GetLeft(), tags[2]:GetLeft()
-	check(l1 + tags[1]:GetWidth() <= l2 or l2 + tags[2]:GetWidth() <= l1 or math.abs(tags[1]:GetTop() - tags[2]:GetTop()) >= 20, "they don't lie on each other")
+	check(l1 + tags[1]:GetWidth() <= l2 or l2 + tags[2]:GetWidth() <= l1 or math.abs(tags[1]:GetTop() - tags[2]:GetTop()) >= 16, "they don't lie on each other")
 	r:click(tags[1]) w:advance(0.3)
 	check(K.IsShown() and K.ride.place == tags[1].group.place, "a click opens the place")
 end
+K.DB().maps = false w:advance(0.7)
+local off = 0 for _, t in ipairs(M.tags) do if t:IsVisible() then off = off + 1 end end check(off == 0, "switched off: none on the flight map") K.DB().maps = true w:advance(0.7)
 taxi:Hide() w:advance(0.3)
 local left = 0 for _, t in ipairs(M.tags) do if t:IsVisible() then left = left + 1 end end
 check(left == 0, "flight map shut: none left")
@@ -97,7 +100,7 @@ for _, v in ipairs(w.violations or {}) do if tostring(v):find("map", 1, true) th
 check(bad == 0, "nothing that taints the game's map (" .. bad .. ")")
 -- OpenMap's map of the whole world
 local o = S.client(w, "Cal Smith", "MAGE", "Orgrimmar", { openMap = { stitched = true } })
-w:advance(10) w:openMap(o, 1413) w:advance(90)
+w:advance(10) o.W.Kit.DB().maps = true w:openMap(o, 1413) w:advance(90)
 local n = 0 for _, q in ipairs(o.W.Map.pins) do if q:IsVisible() then n = n + 1 end end
 check(n == 1, "with OpenMap: one pin (" .. n .. ")")
 S.errors(w, "map") S.done()

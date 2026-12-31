@@ -883,7 +883,6 @@ W.DEFAULTS = {
 	clickSound = true,      -- the soft pop of every button (3.0.1)
 	driverSounds = "all",   -- driver sounds: "all", "fares" (fares only), or "off"
 	mapPins = true,         -- drivers on the world map
-	flightOffers = true,    -- fares on the flight master's map
 	dangerMarks = false,    -- warn when enemy players were seen near a summon spot (3.0.2: off until switched on)
 	lastDest = nil,         -- the destination picked last time
 	rides = {},             -- the rider's trip history, newest last, at most 100 (W.AddTrip)

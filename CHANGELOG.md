@@ -1,5 +1,3 @@
 ## 1.0.3 (31 December 2026)
 
-- Summons are on the world map: a portal on every place somebody summons to, with the lowest fare under it and a number if there's more than one driver. Point at it to see who's there, the wait and the fares. Click it to open that place in Warmo.
-- The flight master's map shows the lowest fare beside every flight point somebody summons to.
-- Both follow your filters on Ride, and each can be turned off under Settings > Booking.
+- New, off by default: summons on the maps. A small portal marks every place somebody summons to, on the world map and beside the points on the flight master's map. Point at it for who's there, the wait and the fares, and click it to open that place in Warmo. Turn it on under Settings > Booking.
