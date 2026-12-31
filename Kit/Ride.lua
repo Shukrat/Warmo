@@ -276,7 +276,10 @@ function K.RidePlan()
 		if not e then return nil end
 		p.title = W.Lf("Welcome to %s", W.PlaceLabel(e.dest))
 		p.sub = e.unpaid and L["not paid through Warmo"] or L["have a good one"]
-		if K.view ~= "open" then p.run, p.step = function() K.rideEnd = nil W.Drive.Button.Refresh() K.Soon() end, "end" end
+		if K.view ~= "open" then
+			-- (a window put away with X or Esc: only the ride kept the orb up, and it would vanish under this very click)
+			p.run, p.step = function() K.rideEnd, K.view = nil, "small" W.Drive.Button.Refresh() K.Soon() end, "end"
+		end
 		return p
 	end
 	local who, s = K.Short(r.driver, "driver"), r.state
