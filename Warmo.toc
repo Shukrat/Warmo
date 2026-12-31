@@ -5,7 +5,7 @@
 ## X-License: GPL-3.0-only
 ## Version: 1.0.1
 ## X-Curse-Project-ID: 1922656
-## X-Wuber-Version: 3.0.3
+## X-Wuber-Version: 4.2.0
 ## IconTexture: Interface\AddOns\Warmo\Media\icon
 ## SavedVariables: WarmoDB
 ## OptionalDeps: OpenMap, Wuber

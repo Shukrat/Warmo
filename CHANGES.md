@@ -13,6 +13,8 @@ It speaks Wuber's network, so everybody on it can see and book each other. Run o
 - Back: the picture a driver picks (Wuber's "badge", field 12) and the medal for their rank (field 22), in the driver lists and under
   Settings > How you appear. The six pictures are drawn new, by `art/art.py`; the rank medals are Wuber's own.
 - Ride: a zone's or place's heading folds its list away instead of opening a page. Remembered, apart for Open now and All places.
+- Says 4.2.0 on the network (`W.VERSION`), Wuber's last release, instead of 3.0.3. The code of the two is the same; it stops Wuber 4.2.0 calling
+  a Warmo in its crew the older one.
 
 ## 1.0.0 (31 December 2026)
 - The first public release. The same code as 0.2.7.
