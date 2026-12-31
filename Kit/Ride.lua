@@ -341,11 +341,13 @@ local function driverRow(c, x, y, w, d, where)
 	local more = where and note and 13 or 0
 	if open then c:Rect(x - 4, y, w + 8, 98 + more, C.row, 1) end
 	local fav = W.IsFav(d.key)
-	c:Slot(x + 2, y + 6, 28, K.Letter(d.service or d.name), fav and C.gold or C.lock)
+	c:Slot(x + 2, y + 6, 28, K.Face(d.badge, d.service or d.name), fav and C.gold or K.Badge(d.badge) and C.slot or C.lock)
 	local name = W.Str(d.service) or K.Short(d.name, "driver")
 	local _, _, tw = c:Text(x + 38, y + 6, 0, name, 12, C.white)
 	local wmax = w - 38 - 120
 	local nx = x + 38 + math.min(tw, wmax) + 6
+	local medal, rank = K.Rank(d.rank)
+	if medal then c:Pic(nx - 1, y + 6, 14, 14, medal) nx = nx + 17 end
 	if fav then c:Pic(nx, y + 8, 10, 10, "heart", C.gold) nx = nx + 14 end
 	c:Text(nx, y + 7, math.max(20, x + w - 122 - nx), waitWords(d) .. (d.wuberHour and ", " .. L["Wuber Hour"] or ""), 10, C.muted)
 	local free = W.GuildRideWith(d)
@@ -353,7 +355,7 @@ local function driverRow(c, x, y, w, d, where)
 	c:Text(x + 38, y + 21 + more, w - 38 - 122, note or not where and name ~= K.Short(d.name, "driver") and K.Short(d.name, "driver") or "", 10, C.note)
 	c:Text(x + w - 118, y + (free and 6 or 13), 56, free and L["free"] or K.Money(d.price), 12, free and C.good or C.bright, "RIGHT")
 	if free then c:Text(x + w - 118, y + 21, 56, L["guild"], 10, C.muted, "RIGHT") end
-	c:Hit(x - 4, y, w - 56, 40 + more, function() st.more = not open and d.key or nil end, { key = "row" .. d.key })
+	c:Hit(x - 4, y, w - 56, 40 + more, function() st.more = not open and d.key or nil end, { key = "row" .. d.key, tip = rank and name, tipText = rank })
 	c:Button(x + w - 54, y + 6, 54, 28, L["Book"], function() book(d) end, { key = "book" .. d.key, off = W.RideActive() })
 	if not open then return 42 + more end
 	local yy = y + 42 + more
@@ -681,8 +683,9 @@ local function rideView(f, c)
 	c:Text(10, 91, W1 - 20, w.sub or "", 11, C.grey, "CENTER")
 	c:Pic(60, 114, W1 - 120, 14, "divider")
 	c:Text(10, 142, W1 - 20, W.PlaceLabel(r.dest) .. ", " .. ((r.guildRide or r.gifted) and L["free"] or K.Money(r.price)), 15, C.white, "CENTER")
-	c:Text(10, 164, W1 - 20, W.Str(r.service) or K.Short(r.driver, "driver"), 12, C.grey, "CENTER")
 	local d = W.drivers[r.driverKey or ""]
+	local _, _, tw = c:Text(10, 164, W1 - 20, W.Str(r.service) or K.Short(r.driver, "driver"), 12, C.grey, "CENTER")
+	if d and K.Badge(d.badge) then c:Slot((W1 - tw) / 2 - 28, 160, 22, K.Face(d.badge)) end
 	if d and d.note then c:Text(10, 182, W1 - 20, d.note, 11, C.note, "CENTER") end
 	local at = over and 5 or AT[r.state] or 1
 	for i, name in ipairs(STEPS) do

@@ -165,8 +165,8 @@ local STAGE_ALIAS = { waiting = "portal" }
 W.STAGES = { "invited", "summoning", "portal", "arrived", "paid", "done" }
 W.DECLINE_REASONS = { "busy", "full", "closed", "blocked", "price", "helper", "crew", "hold", "group", "invite" }
 
--- Driver badges a driver may pick (W.Char().badge) and beacon: id, name, texture (the Media
--- file FX makes for it; FX owns the id -> sheet-cell map). Unknown ids show nothing. The
+-- Driver badges a driver may pick (W.Char().badge) and beacon: id, name, texture (Media/kit,
+-- made by art/art.py). Unknown ids show nothing. The
 -- founder's crown is not a badge: it comes from W.CREATOR and can't be claimed.
 W.BADGES = {
 	{ id = "bolt", name = "Bolt", texture = "badge_bolt" },

@@ -62,6 +62,7 @@ local PAGES = {
 	{ "DRIVING", "How you appear", "Your line in the driver list, for everybody on the network.", function() return {
 		{ name = "Riders see this", draw = "me" },
 		{ name = "Your line", rows = {
+			{ kind = "face", name = "Your picture" },
 			write("Name riders see", "service", 24, function() return W.Str(W.Char().service) or "" end, function(v)
 				local ok, why = DR().SetService(v)
 				st.why.service = ok == false and W.Lf("Not saved: %s", W.SpamReason and tostring(why) or tostring(why)) or nil
@@ -303,8 +304,14 @@ local function meCard(l, x, y, w)
 	local d, A = DR(), DR().Amenity
 	local name = W.Str(W.Char().service)
 	if not name or name == "" then name = W.Str(W.myName) or W.Me() end
-	l:Slot(x + 10, y + 8, 32, K.Letter(name), C.lock)
-	l:Text(x + 52, y + 8, 200, name, 13, C.white)
+	local badge = K.Badge(W.Char().badge)
+	l:Slot(x + 10, y + 8, 32, K.Face(badge, name), badge and C.slot or C.lock)
+	local _, _, tw = l:Text(x + 52, y + 8, 0, name, 13, C.white)
+	local medal, rank = K.Rank(d.RankCount())
+	if medal then
+		l:Pic(x + 58 + tw, y + 9, 14, 14, medal)
+		l:Hit(x + 56 + tw, y + 7, 18, 18, nil, { key = "rank", tip = rank })
+	end
 	l:Text(x + 52, y + 25, w - 160, W.Str(W.DriverList.NoteWire()) or "", 11, C.note)
 	l:Text(x + w - 150, y + 9, 76, K.Money(W.Char().price), 13, C.bright, "RIGHT")
 	l:Button(x + w - 66, y + 9, 56, 27, L["Book"], nil, { off = true })
@@ -362,6 +369,19 @@ local function row(l, x, y, w, r)
 	if r.kind == "words" then
 		l:Text(x + 8, y + 7, w - 16, L[r.name], 11, C.muted)
 		return 28
+	end
+	if r.kind == "face" then
+		local cur, n = W.ValidBadge(W.Char().badge), #W.BADGES + 1
+		l:Text(x + 8, y + 11, w - n * 36 - 20, L[r.name], 12, C.body)
+		for i = 0, #W.BADGES do
+			local id = i == 0 and "" or W.BADGES[i].id
+			local bx = x + w - 10 - (n - i) * 36
+			if id == cur then l:Rect(bx, y + 1, 36, 36, C.on, 1) end
+			l:Slot(bx + 3, y + 4, 30, K.Face(id, W.Str(W.Char().service) or W.Str(W.myName) or W.Me()), id == cur and C.gold or C.slot)
+			l:Hit(bx, y + 1, 36, 36, function() W.Char().badge = id W.Fire("SETTINGS", "badge") end,
+				{ key = "face" .. id, tip = i == 0 and L["The first letter of your name"] or L[W.BADGES[i].name] })
+		end
+		return 40
 	end
 	if r.kind == "check" then
 		l:Check(x + 8, y + 2, w - 18, 24, L[r.name], r.get() and true or false, r.set, { right = true, tip = r.tip and L[r.tip] })

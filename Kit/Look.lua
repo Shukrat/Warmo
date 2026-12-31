@@ -1,7 +1,7 @@
 -- Module: Kit.Look
 -- Purpose: how Warmo looks: colours, words, buttons, round slots, sliders, boxes to type in and lists that scroll. Every page draws
 --   itself afresh on a canvas (K.Canvas): what it asks for is taken from a pool, and what it did not ask for is hidden.
--- API: W.Kit (K.C, K.Canvas, K.Scroll, K.Soon, K.Money, K.Short, K.Color, K.Tip)
+-- API: W.Kit (K.C, K.Canvas, K.Scroll, K.Soon, K.Money, K.Short, K.Color, K.Face, K.Rank, K.Tip)
 local _, W = ...
 W.Module("Kit.Look", { "Core.Runtime" })
 
@@ -333,9 +333,30 @@ function Canvas:Seg(x, y, h, list, cur, fn, size)
 	return x + 1
 end
 
+-- What stands in a driver's slot: the picture they picked (W.BADGES, field 12 of their beacon; Wuber and Wyft send the same six), else
+-- the first letter of their name.
+function K.Badge(badge) -- its id, or nil for none (the network says "" for none)
+	badge = W.ValidBadge(badge)
+	return badge ~= "" and badge or nil
+end
+function K.Face(badge, name)
+	badge = K.Badge(badge)
+	return badge and { face = "badge_" .. badge } or K.Letter(name)
+end
+
+-- A driver's rank, from the summons riders confirmed (field 22): the medal's picture and words for it. Nothing for a Learner.
+function K.Rank(count)
+	count = W.Num(count)
+	local rung = count and count >= 1 and W.RankOf(count)
+	if not rung or rung < 2 then return nil end
+	return "rank_" .. rung, W.Lf("%s, %d summons", W.RANKS[rung].label, count)
+end
+
 -- a round slot with a letter or a picture
 function Canvas:Slot(x, y, s, what, rim, ink)
-	self:Pic(x, y, s, s, "slot", nil, 1)
+	local face = type(what) == "table" and what.face -- (K.Face: it fills the slot)
+	self:Pic(x, y, s, s, face or "slot", nil, 1)
+	if face then return self:Pic(x, y, s, s, "rim", rim or C.slot, 2) end
 	self:Pic(x, y, s, s, "rim", rim or C.slot, 2)
 	if type(what) == "table" then -- { icon = file or number }
 		local i = what.item and s * 0.62 or s * 0.52

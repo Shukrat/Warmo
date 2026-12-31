@@ -10,6 +10,8 @@ It speaks Wuber's network, so everybody on it can see and book each other. Run o
   Wuber's channels are unchanged. What goes out there counts in the same limit per minute, with two places kept for Wuber's.
 - If Wuber's channels let you in nowhere, Wyft's carries on alone, and the Drive tab says that only riders on Wyft see you.
 - A place that a Wyft driver names by whisper is read as a place in Wyft's list, not in Wuber's.
+- Back: the picture a driver picks (Wuber's "badge", field 12) and the medal for their rank (field 22), in the driver lists and under
+  Settings > How you appear. The six pictures are drawn new, by `art/art.py`; the rank medals are Wuber's own.
 - Ride: a zone's or place's heading folds its list away instead of opening a page. Remembered, apart for Open now and All places.
 
 ## 1.0.0 (31 December 2026)
