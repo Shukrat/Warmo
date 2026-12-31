@@ -4,6 +4,7 @@
 ## Author: Shuklock (Wuber by Anita Lift)
 ## X-License: GPL-3.0-only
 ## Version: 0.2.3
+## X-Curse-Project-ID: 1922656
 ## X-Wuber-Version: 3.0.3
 ## IconTexture: Interface\AddOns\Warmo\Media\icon
 ## SavedVariables: WarmoDB
