@@ -172,7 +172,7 @@ local function build()
 	header:SetScript("OnDragStop", function() DR().Button.StopDrag() end)
 	header.c = K.Canvas(header)
 	header.c.name = "header"
-	K.win = win
+	K.win, K.header = win, header
 	return win
 end
 

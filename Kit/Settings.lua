@@ -183,6 +183,7 @@ local PAGES = {
 			opt("Share rider notes with my own characters", "shareNotes", "Say which are yours on the Crew tab: click them there."),
 			opt("Open with my crew on call", "crewOnCall", "Go online before your clickers are in the group."), opt("Keep driving with clickers offline", "clickersOffline"),
 			mine("Call me when there is a portal to click", "callClick", true),
+			mine("The orb clicks the portal for me", "orbPortal", true, "Face the portal and click the orb, or press its key. For as long as the portal is up, Warmo changes the game's interact settings; yours come back after."),
 			{ kind = "check", name = "I run the rides for a warlock friend", tip = "For other classes: you invite, set the fare and take the gold. Your friend summons.", get = function() return W.Char().runner == true end, set = function(v) if DR().IsCaptain() then DR().SetRunner(v) end end },
 		} } } end },
 	{ "WARMO", "Second account", "Get called on another account when your crew needs you.", function()
