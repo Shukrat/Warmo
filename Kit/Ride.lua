@@ -1,7 +1,7 @@
 -- Module: Kit.Ride
 -- Purpose: the Ride tab: who summons where (by place, then by driver), every place there is, asking when nobody is there, booking, and
 --   the ride itself, whose next click is on the orb.
--- API: K.RidePlan, K.RiderPlaces, K.ShowDriver, K.Search, K.rideEnd
+-- API: K.RidePlan, K.RiderPlaces, K.OpenPlaces, K.ShowPlace, K.ShowDriver, K.Search, K.rideEnd
 -- Uses: Kit.Shell
 -- Later: Kit.Reach, Net.Rides, Net.Beacons, Net.DriverList, Net.Favourites, Net.Bounty, Core.Places
 -- Events: Listen RIDE, OWN_ROW; fires -
@@ -195,6 +195,14 @@ function K.ShowDriver(key)
 	end
 	K.Soon()
 end
+-- a place's page (a pin on a map was clicked)
+function K.ShowPlace(place)
+	if not W.RideActive() then K.rideEnd = nil end
+	st.q, st.zone, st.place, st.more = "", nil, place, nil
+	K.Open("Ride")
+end
+-- what the list shows, by place: { { place, list }, ... }
+function K.OpenPlaces() return (groups(drivers())) end
 function K.Search(text)
 	st.q, st.place, st.zone = text or "", nil, nil
 	K.Soon()

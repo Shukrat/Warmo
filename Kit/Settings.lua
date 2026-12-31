@@ -146,6 +146,10 @@ local PAGES = {
 			slide("Hide fares above", 1, 20, 1, function() return tonumber(K.DB().hideAbove) or 20 end, function(v) K.DB().hideAbove = v < 20 and v or nil end, function(v) return v >= 20 and L["show all"] or v .. "g" end),
 			mine("Show my favorite drivers first", "favFirst", true), mine("Show drivers whose group is full", "showFull", false), base("Show warlocks who only advertise in chat", "heardSellers"),
 		} },
+		{ name = "On the maps", rows = {
+			base("Show summons on the world map", "mapPins", "A portal on every place somebody summons to, with the lowest fare. Click it to book."),
+			base("Show summons on the flight map", "flightOffers", "The lowest fare beside every flight point somebody summons to."),
+		} },
 		{ name = "Once I have booked", rows = {
 			base("Accept my driver's group invite", "autoAccept"), base("Leave the group after I pay", "autoLeave"),
 			{ kind = "pick", name = "Tip", list = { { 0, "None", 44 }, { 1000, "10s", 40 }, { 2500, "25s", 40 }, { 5000, "50s", 40 } }, get = function() return tonumber(K.DB().tip) or 0 end, set = function(v) K.DB().tip = v end },

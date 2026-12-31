@@ -1,0 +1,103 @@
+-- summons on the world map and on the flight master's map: where they stand, what they say, what a click does
+local S = dofile("warmo/smoke.lua")
+local check = S.check
+local w = S.H.NewWorld()
+local d = S.client(w, "Anita Lift", "WARLOCK", "Ratchet", { shards = 14 })
+local h1, h2 = S.client(w, "Hal Click", "PRIEST", "Ratchet"), S.client(w, "Ivy Click", "ROGUE", "Ratchet")
+local r = S.client(w, "Bea Jones", "MAGE", "Orgrimmar")
+w:advance(15)
+local W, K, M, map = r.W, r.W.Kit, r.W.Map, r.env.WorldMapFrame
+for _, h in ipairs({ h1, h2 }) do d.W.Drive.OfferCrew(h.W.myName) end
+w:advance(5)
+for _, h in ipairs({ h1, h2 }) do h.W.Drive.AnswerOffer("Anita Lift", true) end
+w:advance(4)
+d.W.Kit.Char().learned = true
+d.W.Kit.Open("Drive") check(d.W.Kit.SetOnline(true), "the driver is online")
+check(M.OpenFor() == nil, "map shut: nobody is looked for")
+local function pins() local o = {} for _, p in ipairs(M.pins) do if p:IsShown() and p:IsVisible() then o[#o + 1] = p end end return o end
+w:openMap(r, 1413) w:advance(1)
+check((M.OpenFor() or 0) > 0, "map open: the engine is told")
+w:advance(90)
+local on = pins()
+check(#on == 1 and on[1].group.place == "Ratchet", "only the map open: the driver is found, one pin (" .. #on .. ")")
+local p = on[1]
+check(math.abs(p.nx - 0.627) < 0.001 and math.abs(p.ny - 0.370) < 0.001, "at Ratchet on the Barrens map")
+local row = select(2, next(W.drivers))
+check(p.fare:GetText() == K.Money(row.price), "says the fare: " .. tostring(p.fare:GetText()))
+map:SetMapID(1414) w:advance(0.3) check(#pins() == 1, "on Kalimdor too: " .. (pins()[1] and ("%.3f %.3f"):format(pins()[1].nx, pins()[1].ny) or "-"))
+map:SetMapID(1415) w:advance(0.3) check(#pins() == 0, "not on the Eastern Kingdoms")
+-- more of them, made up: two at Ratchet, one next door, one full
+local function more(key, dest, price, state)
+	local e = {} for k, v in pairs(row) do e[k] = v end
+	e.key, e.name, e.dest, e.price, e.state, e.service, e.mapID, e.x, e.y = key, key, dest, price, state or "open", nil, nil, nil, nil
+	W.drivers[key] = e
+	W.Fire("DRIVERS")
+end
+map:SetMapID(1414)
+more("zed-one", "Ratchet", 12000) more("zed-two", "Crossroads", 30000) w:advance(0.7)
+on = pins()
+local a, b = on[1], on[2]
+check(#on == 2, "two places, two pins")
+if a and b then
+	check(math.abs(a.px - b.px) >= 33.4 or math.abs(a.py - b.py) >= 39.4, "Ratchet and the Crossroads don't lie on each other")
+	if a.group.place ~= "Ratchet" then a, b = b, a end
+	check(a.count:GetText() == "2" and a.fare:GetText() == "1g", "Ratchet: 2 drivers, the lowest fare")
+end
+local s0 = a:GetScale()
+map.ScrollContainer.Child:SetScale(2) w:advance(0.2)
+check(math.abs(a:GetScale() * 2 - s0) < 0.001, "zoomed in: as large on the screen")
+map.ScrollContainer.Child:SetScale(1) w:advance(0.2)
+-- the card and the click
+r.mouseOver = a w:advance(0.2)
+local card
+for _, f in ipairs(r.frames) do if f.rows and f.foot and f.owner == a and f:IsShown() then card = f end end
+check(card ~= nil and card.title:GetText() == "Summons to Ratchet" and card.rows[2][2]:GetText() ~= nil, "pointed at: a card with both")
+if card then print("      " .. card.title:GetText() .. " | " .. card.rows[1][1]:GetText() .. " " .. card.rows[1][2]:GetText() .. " | " .. card.foot:GetText()) end
+local fight = r.env.InCombatLockdown
+r.env.InCombatLockdown = function() return true end
+local calm = W.InCombat W.InCombat = function() return true end
+r:fire("GLOBAL_MOUSE_DOWN", "LeftButton") r:fire("GLOBAL_MOUSE_UP", "LeftButton") w:advance(0.3)
+check(not K.IsShown() and #pins() == 2, "in a fight: the pins stay, a click opens nothing")
+r.env.InCombatLockdown, W.InCombat = fight, calm
+r:fire("GLOBAL_MOUSE_DOWN", "LeftButton") r:fire("GLOBAL_MOUSE_UP", "LeftButton") r.mouseOver = nil w:advance(0.3)
+check(K.IsShown() and K.tab == "Ride" and K.ride.place == "Ratchet", "a click opens Ratchet on Ride")
+check(card and not card:IsShown() or false, "and puts the card away")
+check(K.StrataRank(K.win:GetFrameStrata()) > K.StrataRank(map:GetFrameStrata()), "the window lies over the map")
+r.mouseOver = nil map:Hide() w:advance(0.5)
+check(K.win:GetFrameStrata() == "HIGH" and W.Drive.button:GetFrameStrata() == "HIGH", "map shut: the window is back where it was")
+check(M.OpenFor() == nil and #pins() == 0, "map shut: nothing left")
+K.Close()
+W.db.mapPins = false W.Fire("SETTINGS", "mapPins") w:openMap(r, 1414) w:advance(0.7)
+check(#pins() == 0 and M.OpenFor() == nil, "switched off: none") W.db.mapPins = true W.Fire("SETTINGS", "mapPins") w:advance(0.7) check(#pins() == 2, "switched on: back")
+K.DB().hideAbove = 2 W.Fire("DRIVERS") w:advance(0.7) check(#pins() == 1, "\"Hide fares above\" counts here too") K.DB().hideAbove = nil
+map:Hide()
+-- the flight map
+local taxi = r.env.TaxiFrame
+local at = { { 0.60, 0.50 }, { 0.55, 0.47 }, { 0.5, 0.2 } }
+r.env.TaxiNodePosition = function(i) return at[i][1], at[i][2] end
+if not taxi:GetLeft() then taxi:SetSize(400, 400) taxi:SetPoint("CENTER") end
+if taxi:GetWidth() < 100 then taxi:SetSize(400, 400) end
+w:openTaxi(r, { { name = "Ratchet, The Barrens", type = "REACHABLE" }, { name = "Crossroads, The Barrens", type = "DISTANT" }, { name = "Orgrimmar, Durotar", type = "CURRENT" } }, taxi)
+w:advance(1)
+local tags = {}
+for _, t in ipairs(M.tags) do if t:IsVisible() then tags[#tags + 1] = t end end
+check(#tags == 2, "flight map: a fare at Ratchet and at the Crossroads (" .. #tags .. ")")
+for _, t in ipairs(tags) do print("      " .. t.group.place .. ": " .. t.words:GetText() .. " | " .. tostring(t.extra)) end
+if #tags == 2 then
+	local l1, l2 = tags[1]:GetLeft(), tags[2]:GetLeft()
+	check(l1 + tags[1]:GetWidth() <= l2 or l2 + tags[2]:GetWidth() <= l1 or math.abs(tags[1]:GetTop() - tags[2]:GetTop()) >= 20, "they don't lie on each other")
+	r:click(tags[1]) w:advance(0.3)
+	check(K.IsShown() and K.ride.place == tags[1].group.place, "a click opens the place")
+end
+taxi:Hide() w:advance(0.3)
+local left = 0 for _, t in ipairs(M.tags) do if t:IsVisible() then left = left + 1 end end
+check(left == 0, "flight map shut: none left")
+local bad = 0
+for _, v in ipairs(w.violations or {}) do if tostring(v):find("map", 1, true) then bad = bad + 1 print("      " .. tostring(v):sub(1, 300)) end end
+check(bad == 0, "nothing that taints the game's map (" .. bad .. ")")
+-- OpenMap's map of the whole world
+local o = S.client(w, "Cal Smith", "MAGE", "Orgrimmar", { openMap = { stitched = true } })
+w:advance(10) w:openMap(o, 1413) w:advance(90)
+local n = 0 for _, q in ipairs(o.W.Map.pins) do if q:IsVisible() then n = n + 1 end end
+check(n == 1, "with OpenMap: one pin (" .. n .. ")")
+S.errors(w, "map") S.done()
