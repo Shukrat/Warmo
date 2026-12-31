@@ -13,6 +13,8 @@ It speaks Wuber's network, so everybody on it can see and book each other. Run o
   a few of them by whisper, picked at random. It takes the place of a built-in list of drivers. The sending limits are unchanged.
 - The portal is painted like the kits' art, and the ends of its arms go over the ring. New icon to match.
 - Under the shrunk orb the line no longer runs out of room.
+- Ride lists places under their zone. Searching a zone lists every driver in it with the place they summon to. "Tell me" on a
+  zone goes off for any place in it; "Ask" on a zone goes out as its main town, since the network takes no whole zones.
 
 ## 0.2.3 (31 December 2026)
 - The game's own sounds in place of Wuber's sound files.

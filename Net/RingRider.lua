@@ -1580,7 +1580,7 @@ local function closedPick(t)
 		for key, s in pairs(seen) do
 			local d = W.drivers[key]
 			local place = (d and not d.told and d.dest) or (type(s) == "table" and s.place) or nil
-			if not favs[key] and place ~= nil and W.IsWatched(place) == true then consider(key) end
+			if not favs[key] and place ~= nil and W.IsWatchedAt(place) == true then consider(key) end
 		end
 	end
 	S.closedPickT, S.closedPick = t, best
@@ -1593,7 +1593,7 @@ local function closedSkip(e)
 		local s = base().seenList()[e.key]
 		local d = W.drivers[e.key]
 		local place = (d and not d.told and d.dest) or (type(s) == "table" and s.place) or nil
-		fits = place ~= nil and W.IsWatched(place) == true
+		fits = place ~= nil and W.IsWatchedAt(place) == true
 	end
 	if not fits then return true end
 	local q = base().fb.qAt[e.key]

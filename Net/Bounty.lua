@@ -217,7 +217,7 @@ function Bounty.Pin(place, copper)
 	end
 	W.db.bounty = { place = place, copper = copper, at = clock(), sends = 0, lastAt = 0 }
 	W.Log("bounty.pinned", "by-me", nil, W.LogPlace(place))
-	if W.IsWatched and not W.IsWatched(place) then W.ToggleWatch(place) end
+	if W.IsWatchedAt and not W.IsWatchedAt(place) then W.ToggleWatch(place) end
 	trySend()
 	W.Fire("BOUNTY", "mine", Bounty.Mine())
 	return true
