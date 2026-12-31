@@ -233,6 +233,7 @@ function Canvas:End()
 		if not b.used and b:IsShown() then
 			if b.ClearFocus then b:ClearFocus() end
 			b:Hide()
+			if b.well then b.well:Hide() end
 		end
 	end
 end
@@ -381,6 +382,27 @@ end
 -- What the player types into or drags: one for each key, never shared
 ---------------------------------------------------------------------------
 
+-- The game makes a box of several lines as high as its text, anew at every letter. So the frame that is seen (the well) is another one,
+-- which keeps its size, and the box scrolls inside it.
+local function newWell(parent, b)
+	local well = CreateFrame("ScrollFrame", nil, parent)
+	K.Panel(well, C.black, C.soft)
+	b:SetParent(well)
+	well:SetScrollChild(b)
+	b.well, well.at = well, 0
+	well:EnableMouse(true)
+	well:SetScript("OnMouseDown", function() b:SetFocus() end) -- (under the last line there is no box to click)
+	function well:To(v)
+		self.at = math.max(0, math.min(v, (W.Num(b:GetHeight()) or 0) - (W.Num(self:GetHeight()) or 0)))
+		self:SetVerticalScroll(self.at)
+	end
+	b:SetScript("OnCursorChanged", function(_, _, y, _, high)
+		local top, view = -(W.Num(y) or 0), W.Num(well:GetHeight()) or 0
+		local low = top + (W.Num(high) or 0) + 5
+		if top - 5 < well.at then well:To(top - 5) elseif low > well.at + view then well:To(low - view) end
+	end)
+end
+
 -- o: { hint, max, lines, text, change(text), enter(text), size }
 function Canvas:Edit(key, x, y, w, h, o)
 	local b = self.boxes[key]
@@ -388,7 +410,7 @@ function Canvas:Edit(key, x, y, w, h, o)
 	if not b then
 		b = CreateFrame("EditBox", nil, self.f)
 		self.boxes[key] = b
-		K.Panel(b, C.black, C.soft)
+		if o.lines then newWell(self.f, b) else K.Panel(b, C.black, C.soft) end
 		setFont(b, o.size or 12)
 		b:SetTextColor(1, 1, 1, 1)
 		b:SetAutoFocus(false)
@@ -419,13 +441,23 @@ function Canvas:Edit(key, x, y, w, h, o)
 	end
 	b.o, b.used = o, true
 	b.hint:SetText(o.hint or "")
-	b:SetMaxLetters(o.max or 0)
-	b:ClearAllPoints()
-	b:SetPoint("TOPLEFT", self.f, "TOPLEFT", x, -y)
-	b:SetSize(w, h)
-	b:SetFrameLevel((W.Num(self.f:GetFrameLevel()) or 1) + 6)
+	-- (every letter typed draws the page again: a box that stays where it was is left alone)
+	local spot = x .. " " .. y .. " " .. w .. " " .. h .. " " .. (o.max or 0)
+	local seen = b.well or b
+	if b.spot ~= spot then
+		b.spot = spot
+		b:SetMaxLetters(o.max or 0)
+		seen:ClearAllPoints()
+		seen:SetPoint("TOPLEFT", self.f, "TOPLEFT", x, -y)
+		seen:SetSize(w, h)
+		if b.well then b:SetWidth(w) end
+	end
+	local level = (W.Num(self.f:GetFrameLevel()) or 1) + 6
+	if seen:GetFrameLevel() ~= level then seen:SetFrameLevel(level) end
+	if b.well then b.well:To(b.well.at) end
 	if o.text and not b:HasFocus() and b:GetText() ~= o.text then b:SetText(o.text) end
 	b.hint:SetShown((b:GetText() or "") == "")
+	seen:Show()
 	b:Show()
 	return b
 end
