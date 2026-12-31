@@ -66,6 +66,9 @@ local function drivers()
 			if pa ~= pb then return pa < pb end
 			if qa ~= qb then return qa < qb end
 		end
+		-- alike: this rider's own steady shuffle, never the alphabet (somebody else sees another order)
+		local ta, tb = W.TieRank(a.key), W.TieRank(b.key)
+		if ta ~= tb then return ta < tb end
 		return tostring(a.key) < tostring(b.key)
 	end)
 	return out
