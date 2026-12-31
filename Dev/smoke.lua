@@ -1,5 +1,5 @@
 -- How to run these: in a clone of github.com/WuberAddon/wuber at v3.0.3, put this repo's files in place of the Wuber folder, rename
--- Warmo.toc in it to Wuber.toc, put Dev/ at the top as warmo/, and run lua5.1 warmo/smoke_pages.lua (and _ride, _menu, _more, _extra, _alone, _zone, _face, _gift, _wyft, _close).
+-- Warmo.toc in it to Wuber.toc, put Dev/ at the top as warmo/, and run lua5.1 warmo/smoke_pages.lua (and _ride, _menu, _more, _extra, _alone, _zone, _face, _gift, _wyft, _close, _own).
 -- Warmo's own check: every tab and settings page opens in the fake game (tests/harness.lua), and one whole ride is driven and taken.
 --   lua5.1 warmo/smoke.lua            KIT_TRACE=<folder>: writes what each page drew there (warmo/draw.py makes pictures of it)
 package.path = "tests/?.lua;" .. package.path

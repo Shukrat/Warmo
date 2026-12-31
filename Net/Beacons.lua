@@ -2052,6 +2052,27 @@ function Mod.heardOther(kind, f)
 		W.SendBeacon()
 	end)
 end
+-- Warmo: my own row as riders have it, read from my D as it came back on the riders' channel (Wuber's or Wyft's), never from what I
+-- meant to send. nil: not driving, nothing came back yet, or too long ago. Kit.Ride lists it among the others.
+local ownRow
+function Mod.rowBack(f)
+	if not beacon.online then return end -- (closed while it was on its way)
+	local d = { key = W.myKey, name = W.Me(), me = true, heard = now() }
+	readPlace(d, f)
+	readStand(d, f)
+	d.price = netInt(f[5], 0, NETK.MAX_PRICE, 0)
+	d.service = W.CleanService(f[6], d.name)
+	d.badge = W.ValidBadge(f[12])
+	d.rank = (f[22] or ""):match("^%d+$") and W.Int(f[22]) or nil
+	if Mod.noteHeard then W.Safe("note", Mod.noteHeard, d, f) end
+	if Mod.giftHeard then W.Safe("gift", Mod.giftHeard, d, f) end
+	d.wuberHour = f[33] == "1" or nil
+	ownRow = d
+	W.Fire("OWN_ROW")
+end
+function W.OwnRow()
+	return beacon.online and ownRow and now() - ownRow.heard <= NETK.DRIVER_TTL_WHISPER and ownRow or nil
+end
 function Mod.LastSaid()
 	return beacon.online and said and now() - said.at <= NETK.DRIVER_TTL_WHISPER and said or nil
 end
@@ -2121,7 +2142,7 @@ function W.SendBeacon()
 	if not b then
 		W.Safe("signs", Mod.turnSigns)
 		if beacon.online then
-			beacon.online, beacon.sig, said, saidOn = false, nil, nil, {}
+			beacon.online, beacon.sig, said, saidOn, ownRow = false, nil, nil, {}, nil
 			W.SendChannel("X")
 			if Mod.scaleClosed then W.Safe("second name", Mod.scaleClosed) end
 		end
