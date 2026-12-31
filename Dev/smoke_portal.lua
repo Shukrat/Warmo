@@ -1,6 +1,7 @@
 -- the clicker's orb clicks the portal: the key, the mouse button and the game's settings, on and back
 local S = dofile("warmo/smoke.lua")
 local H, check = S.H, S.check
+H.KNOWN_EVENTS.PLAYER_SOFT_TARGET_INTERACTION = true -- (in the game's own list, not in theirs)
 local w = H.NewWorld()
 local d = S.client(w, "Anita Lift", "WARLOCK", "Ratchet", { shards = 14 })
 local h1, h2 = S.client(w, "Hal Click", "PRIEST"), S.client(w, "Ivy Click", "ROGUE")
@@ -48,11 +49,20 @@ check(pass.orb == "LeftButton" and pass.win == "LeftButton" and pass.header == "
 h1.mouseOver = nil w:advance(.3) check(not bound("BUTTON1") and not pass.orb and not pass.win, "pointer off the orb: the mouse is as before")
 h1.mouseOver = orb w:advance(.3) check(bound("BUTTON1") ~= nil, "and on it again")
 h1:fire("GLOBAL_MOUSE_UP", "LeftButton") w:advance(.3) check(not bound("BUTTON1"), "after a click: no second one at once")
-w:clickPortal(h1) w:advance(2) print(say())
+-- the click with no channel to see, as Wuber's notes have it
+check(orb.look == "portal", "clicked, no answer yet: still purple")
+w:advance(1) check(orb.look == "held", "no error from the game: green")
+h1.env.IsPlayerMoving = function() return true end w:advance(.3) check(orb.look == "portal", "moved: purple again")
+h1.env.IsPlayerMoving = function() return false end
+h1:fire("PLAYER_SOFT_TARGET_INTERACTION") h1:fire("UI_ERROR_MESSAGE", 1, "Too far away") w:advance(1) check(orb.look == "portal", "the key, too far away: stays purple")
+h1:fire("PLAYER_SOFT_TARGET_INTERACTION") w:advance(1) check(orb.look == "held", "the key, taken: green")
+h1.env.IsPlayerMoving = function() return true end w:advance(.3) h1.env.IsPlayerMoving = function() return false end
+w:clickPortal(h1) w:advance(2) print(say()) check(orb.look == "held", "a channel to see: green")
 check(not bound("BUTTON1") and h1.W.Kit.words.title == "Holding the portal", "holding it: a click can't let go of it")
 print(DR.Portal.Facts())
 w:clickPortal(h2) w:advance(3)
 check(bound("F5") == nil and not bound("BUTTON1") and mine(), "summon out: key, mouse and settings are back")
+check(orb.look ~= "held", "and the orb is no longer green")
 -- a fight in the middle
 DR.Portal.Sync(true) w:advance(.3) check(bound("BUTTON1") ~= nil or bound("F5") ~= nil, "on once more")
 h1:fire("PLAYER_REGEN_DISABLED") h1.player.combat = true w:advance(1)

@@ -4,6 +4,9 @@ Warmo is a modified version of **Wuber 3.0.3** by Anita Lift (https://github.com
 Both are under the GNU General Public License, version 3 only (see `LICENSE`). Warmo is not made or endorsed by Wuber's author.
 It speaks Wuber's network, so everybody on it can see and book each other. Run only one of them.
 
+## 0.2.7 (31 December 2026)
+- The orb turns green when your click has reached the portal, until the summon is out or you move.
+
 ## 0.2.6 (31 December 2026)
 - Removed: GLOW UP, the streak of tipped rides (LIT, GLOWING, BLAZING, SUPERNOVA), with its chat lines, medals and saved data.
   Drivers on Warmo are announced with it switched off (field 30 is always "0"), so riders on Wuber see none either.

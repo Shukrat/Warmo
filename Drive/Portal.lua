@@ -4,10 +4,11 @@
 --   there is a portal to click the orb's key is that binding. For the mouse, the orb lets the left button through to the world for as long
 --   as the pointer is on it, and that button is the same binding for just as long. What it interacts with is what the game's soft target
 --   has picked, so its reach is widened for the time being and the player's own settings come back after.
--- API: DR.Portal: P.Sync (Drive.Button: is there a portal to click), P.Words, P.KeyAction, P.Facts, P.Off
+-- API: DR.Portal: P.Sync (Drive.Button: is there a portal to click), P.Holding, P.Words, P.KeyAction, P.Facts, P.Off
 -- Uses: Drive.Core
 -- Later: Drive.Button (DR.button, DR.ApplyBinding, B.Refresh), Kit.Shell (K.win, K.header: they lie under the orb)
--- Events: login, On PLAYER_REGEN_DISABLED, On PLAYER_REGEN_ENABLED, On PLAYER_LOGOUT, On GLOBAL_MOUSE_UP
+-- Events: login, On PLAYER_REGEN_DISABLED, On PLAYER_REGEN_ENABLED, On PLAYER_LOGOUT, On GLOBAL_MOUSE_UP,
+--   On PLAYER_SOFT_TARGET_INTERACTION, On UI_ERROR_MESSAGE
 -- The game's rules: bindings, these settings and SetPassThroughButtons are all refused in a fight, so everything is put back as one starts.
 --   A mouse button's binding is never changed while that button is down: the release would go to another action than the press.
 local _, W = ...
@@ -22,6 +23,8 @@ local REST = 1.5   -- s after a click on the orb: a second click could let go of
 
 local wanted, on, over, reach, holding = false, false, false, "no", false
 local offAt, restTill = nil, 0
+local sentAt, clicked = nil, false -- a click went to the portal, when; it has stood ANSWER seconds with no word against it
+local ANSWER = 0.5
 local mouse = CreateFrame("Frame") -- owns the mouse button's binding; the key's belongs to the orb
 local tick = CreateFrame("Frame")
 tick:Hide()
@@ -68,6 +71,20 @@ local function channels()
 	return ok and type(name) ~= "nil"
 end
 
+-- Wuber's notes say a click on a portal shows as no cast at all in the clicker's own window. So where the channel does not show, a click
+-- that the game had no error for counts as taken, until the player moves (that lets go of a portal) or the portal is gone.
+local function moves()
+	return type(IsPlayerMoving) == "function" and W.Plain(IsPlayerMoving()) == true
+end
+local function sent()
+	if on and wanted and reach ~= "no" and not holding then sentAt = now() end
+end
+local function taken()
+	if moves() then sentAt, clicked = nil, false
+	elseif sentAt and now() - sentAt >= ANSWER then sentAt, clicked = nil, true end
+	return clicked
+end
+
 ---------------------------------------------------------------------------
 -- On and off
 ---------------------------------------------------------------------------
@@ -91,6 +108,7 @@ function P.Off()
 	if not on or W.InCombat() then return end
 	through(false)
 	on, reach, holding = false, "no", false
+	sentAt, clicked = nil, false
 	cvarsBack()
 	DR.ApplyBinding()
 end
@@ -102,7 +120,8 @@ local function step()
 		if on and not held() then through(false) end
 		return
 	end
-	local r, h = look(), channels()
+	local r, h = look(), taken()
+	h = channels() or h
 	if r ~= reach or h ~= holding then
 		local key = r ~= reach
 		reach, holding = r, h
@@ -126,6 +145,7 @@ function P.Sync(yes)
 		return
 	end
 	offAt = nil
+	sentAt, clicked, holding = nil, false, false -- (the next portal)
 	if on then return end
 	on = true
 	cvarsOurs()
@@ -139,6 +159,9 @@ function P.KeyAction()
 	if not on then return nil end
 	return reach == "yes" and "INTERACTTARGET" or "INTERACTMOUSEOVER"
 end
+
+-- This player's click has reached the portal: the orb turns green (Drive.Button)
+function P.Holding() return on and wanted and holding end
 
 -- The orb's words for a clicker; nil: its own
 function P.Words(who)
@@ -157,8 +180,8 @@ function P.Facts()
 		c[#c + 1] = k .. "=" .. tostring(ok and W.Str(v))
 	end
 	table.sort(c)
-	return ("portal to click %s, in reach %s, object %s, holding %s, pointer on the orb %s, key %s; %s"):format(tostring(wanted), r, tostring(id),
-		tostring(channels()), tostring(over), tostring(P.KeyAction()), table.concat(c, " "))
+	return ("portal to click %s, in reach %s, object %s, holding %s (channel %s), pointer on the orb %s, key %s; %s"):format(tostring(wanted), r, tostring(id),
+		tostring(holding), tostring(channels()), tostring(over), tostring(P.KeyAction()), table.concat(c, " "))
 end
 
 W.OnLogin(cvarsBack)
@@ -172,5 +195,10 @@ W.On("PLAYER_REGEN_ENABLED", function()
 end)
 W.On("PLAYER_LOGOUT", cvarsBack)
 W.On("GLOBAL_MOUSE_UP", function(button)
-	if over and button == "LeftButton" then restTill = now() + REST end
+	if over and button == "LeftButton" then
+		restTill = now() + REST
+		sent()
+	end
 end)
+W.On("PLAYER_SOFT_TARGET_INTERACTION", sent) -- (the key)
+W.On("UI_ERROR_MESSAGE", function() sentAt = nil end) -- ("too far away")
