@@ -9,6 +9,8 @@
 -- Events: Listen DRIVERS, OWN_ROW, SETTINGS; On ADDON_LOADED, GLOBAL_MOUSE_DOWN, GLOBAL_MOUSE_UP, login; fires -
 -- What keeps the game's map working in a fight: nothing here hooks it or calls its methods that change it. Frames on it are made without
 -- a parent and put there after, and carry no mouse script (the pointer and the clicks are asked for instead). The card is under UIParent.
+-- Point at something of the game's own there (a dungeon's icon) and the card hangs on the game's tooltip. Never write in that tooltip:
+-- what an addon adds taints it, and the map's tooltips then stop with errors about secret values.
 local _, W = ...
 W.Module("Kit.Map", { "Kit.Ride" })
 local K = W.Kit
@@ -17,6 +19,8 @@ local M = { pins = {}, tags = {} }
 W.Map = M
 
 local PIN = 16                    -- a pin, on either map
+local ASIDE = { 20, 14 }           -- how far right and up of a dungeon: the game has an icon of its own there
+local NEAR = 26                   -- so near a place, what the game has there is that place
 local EVERY = 0.5                 -- s: a change among the drivers shows after this at the latest
 local ICON = "Interface\\AddOns\\Warmo\\Media\\icon"
 local ROWS = 8                    -- drivers a card names
@@ -50,7 +54,8 @@ local card
 local function hideCard(owner)
 	if card and (owner == nil or card.owner == owner) then card.owner = nil card:Hide() end
 end
-local function showCard(owner, g, extra)
+-- extra: one more line; hang: under the game's tooltip (over it, low on the screen), as if it were a part of that
+local function showCard(owner, g, extra, hang)
 	if not card then
 		card = CreateFrame("Frame", nil, UIParent)
 		card:SetFrameStrata("TOOLTIP")
@@ -80,15 +85,21 @@ local function showCard(owner, g, extra)
 		r[1]:SetShown(d ~= nil)
 		r[2]:SetShown(d ~= nil)
 	end
-	local foot = L["Click to see them in Warmo"]
+	local foot = hang and L["Click the portal to book"] or L["Click to see them in Warmo"]
 	if #g.list > n then foot = W.Lf("and %d more", #g.list - n) .. "\n" .. foot end
 	if extra then foot = extra .. "\n" .. foot end
 	card.foot:SetText(foot)
 	wide = math.max(wide, W.Num(card.foot:GetStringWidth()) or 0)
 	card:SetSize(math.ceil(wide) + 20, 30 + 16 * n + 16 + (W.Num(card.foot:GetStringHeight()) or 10))
 	card:ClearAllPoints()
-	card:SetPoint("BOTTOMLEFT", owner, "TOPRIGHT", 4, 2)
-	card.owner = owner
+	if hang then
+		local _, y = GetCursorPosition()
+		local low = (W.Num(y) or 0) < (num(UIParent, "GetHeight") or 0) * (num(UIParent, "GetEffectiveScale") or 1) * 0.35
+		if low then card:SetPoint("BOTTOMLEFT", GameTooltip, "TOPLEFT", 0, 1) else card:SetPoint("TOPLEFT", GameTooltip, "BOTTOMLEFT", 0, -1) end
+	else
+		card:SetPoint("BOTTOMLEFT", owner, "TOPRIGHT", 4, 2)
+	end
+	card.owner, card.hang = owner, hang
 	card:Show()
 end
 
@@ -240,6 +251,7 @@ local function place(child, w, h, s)
 	for i = 1, used do
 		local p = M.pins[i]
 		p.px, p.py = p.nx * w * s, p.ny * h * s
+		if p.aside then p.px, p.py = p.px + ASIDE[1], p.py - ASIDE[2] end
 	end
 	spread(used, PIN)
 	for i = 1, used do
@@ -265,6 +277,53 @@ local function under()
 	for i = 1, used do if get(M.pins[i], "IsMouseOver") == true then return M.pins[i] end end
 end
 
+-- where the pointer is, in UIParent's units
+local function pointer()
+	local ok, x, y = pcall(GetCursorPosition)
+	local k = num(UIParent, "GetEffectiveScale") or 1
+	x, y = ok and W.Num(x), ok and W.Num(y)
+	if x and y then return x / k, y / k end
+end
+local function gameTip() return get(rawget(_G, "GameTooltip"), "IsShown") == true end
+-- is the pointer on something that is part of this map (not on a window over it)?
+local function onMap(map)
+	local ok, list = pcall(GetMouseFoci)
+	local f, n = ok and type(list) == "table" and list[1] or nil, 0
+	while f and n < 40 do
+		if f == map then return true end
+		f, n = type(f.GetParent) == "function" and f:GetParent() or nil, n + 1
+	end
+	return false
+end
+-- the pin of the place where the game shows a tooltip of its own now
+local function near()
+	if used == 0 or not gameTip() then return nil end
+	local map, child = canvas()
+	if not onMap(map) then return nil end
+	local x, y = pointer()
+	local l, t, w, h = num(child, "GetLeft"), num(child, "GetTop"), num(child, "GetWidth"), num(child, "GetHeight")
+	local k = (num(child, "GetEffectiveScale") or 1) / (num(UIParent, "GetEffectiveScale") or 1)
+	if not (x and l and t and w and h) then return nil end
+	local best, least = nil, NEAR ^ 2
+	for i = 1, used do
+		local p = M.pins[i]
+		local d = ((l + p.nx * w) * k - x) ^ 2 + ((t - p.ny * h) * k - y) ^ 2
+		if d <= least then best, least = p, d end
+	end
+	return best
+end
+-- the card for what the pointer is on: a pin of ours, or the game's tooltip beside one
+function M.Point()
+	local p, hang = under(), nil
+	if not p then
+		p = near()
+		hang = p and true or nil
+	end
+	if p then
+		if card == nil or card.owner ~= p or card.hang ~= hang then showCard(p, p.group, nil, hang) end
+	elseif card and card.owner and isPin[card.owner] then hideCard() end
+end
+
 function M.Refresh()
 	was.at = GetTime()
 	was.due = nil
@@ -273,7 +332,7 @@ function M.Refresh()
 	local shown = num(map, "GetMapID")
 	was.map = shown
 	if not shown or not on() then return clear() end
-	local n, over = 0, card and card.owner and isPin[card.owner] and card.owner.group and card.owner.group.place
+	local n = 0
 	local level = (num(child, "GetFrameLevel") or 1) + 500
 	local api = rawget(_G, "OpenMapAPI")
 	if type(api) == "table" and api.major == 1 and api.ArtTopLevel then
@@ -286,7 +345,8 @@ function M.Refresh()
 		if m and x and y then
 			n = n + 1
 			local p = pinAt(n, child)
-			p.nx, p.ny, p.group = x, y, g
+			local known = W.ExactPlace(g.place)
+			p.nx, p.ny, p.group, p.aside = x, y, g, known ~= nil and known.kind == "dungeon"
 			p:SetFrameLevel(math.min(9000, level + n))
 			p.icon:SetDesaturated(not g.open)
 			p:Show()
@@ -295,9 +355,8 @@ function M.Refresh()
 	for i = n + 1, used do M.pins[i]:Hide() M.pins[i].group = nil end
 	used, was.w = n, nil -- (put in place again)
 	M.Layout(child)
-	hideCard(over and card.owner or false)
-	local p = over and under()
-	if p then showCard(p, p.group) end
+	if card and isPin[card.owner or false] then card.hang = 0 end -- (drawn again, or put away)
+	M.Point()
 end
 
 function M.Layout(child)
@@ -319,10 +378,7 @@ local function tick(_, dt)
 	was.mouse = (was.mouse or 0) + (W.Num(dt) or 0)
 	if was.mouse < 0.05 then return end
 	was.mouse = 0
-	local p = under()
-	if p then
-		if card == nil or card.owner ~= p then showCard(p, p.group) end
-	elseif card and card.owner and isPin[card.owner] then hideCard() end
+	M.Point()
 end
 
 -- For how many seconds the world map has been open with the pins on, or nil
@@ -442,13 +498,27 @@ local function flight(map)
 			t:ClearAllPoints()
 			t:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", at[1], at[3])
 			local secs = not e.far and W.Num((W.FlightTime(nil, e.g.place))) or nil
-			t.group, t.map = e.g, map
+			t.group, t.map, t.point = e.g, map, e.r
 			t.extra = e.far and L["You can't fly there from here."] or secs and secs > 0 and W.Lf("Flying takes about %d min", math.max(1, math.floor(secs / 60 + 0.5))) or nil
 			t:Show()
-			if card and card.owner == t then showCard(t, t.group, t.extra) end
+			if card and card.owner == t then showCard(t, t.group, t.extra, card.hang) end
 		end
 	end
 	putAway(n + 1)
+end
+
+-- the pointer on the game's own flight point: the card hangs on its tooltip
+function M.PointFlight(map)
+	if not holder or not holder:IsShown() then return end
+	local x, y, hit = nil, nil, nil
+	if gameTip() and onMap(map) then x, y = pointer() end
+	for _, t in ipairs(M.tags) do
+		local r = t.point
+		if x and t:IsShown() and x >= r[1] and x <= r[2] and y >= r[3] and y <= r[4] then hit = t end
+	end
+	if hit then
+		if card == nil or card.owner ~= hit or not card.hang then showCard(hit, hit.group, hit.extra, true) end
+	elseif card and card.hang and card.owner and not isPin[card.owner] then hideCard() end
 end
 
 ---------------------------------------------------------------------------
@@ -471,12 +541,13 @@ local function attach()
 		if type(f) == "table" and type(f.IsShown) == "function" and not onFlight[f] then
 			onFlight[f] = true
 			local t = CreateFrame("Frame")
-			local left, age = 0, 0
+			local left, age, mouse = 0, 0, 0
 			t:SetScript("OnShow", function() left, age = 0, 0 end) -- (the game puts its flight points in place a moment later)
 			t:SetScript("OnHide", function() putAway(1) lower() end)
 			t:SetScript("OnUpdate", function(_, dt)
 				dt = W.Num(dt) or 0
-				left, age = left - dt, age + dt
+				left, age, mouse = left - dt, age + dt, mouse + dt
+				if mouse >= 0.05 then mouse = 0 W.Safe("flight pins", M.PointFlight, f) end
 				if left > 0 then return end
 				left = age < 1 and 0.1 or EVERY
 				W.Safe("flight pins", flight, f)

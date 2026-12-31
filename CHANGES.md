@@ -6,7 +6,8 @@ It speaks Wuber's network, so everybody on it can see and book each other. Run o
 
 ## 1.0.3 (31 December 2026)
 - Back, off by default: summons on the world map and on the flight master's map (`Kit/Map.lua`, after Wuber's `UI/Map` and
-  `UI/FlightPins.lua`). One small portal a place, for whoever the Ride tab lists. No price tags, rings, route line, dimming or "Ride here".
+  `UI/FlightPins.lua`). One small portal a place, for whoever the Ride tab lists. Pointing at the
+  game's own icon there shows the same card under its tooltip, which itself is left alone. No price tags, rings, route line, dimming or "Ride here".
 - With that on, an open world map makes the engine look for drivers again (`W.Map.OpenFor`, Net/Discovery.lua), within Wuber's own limits.
 
 ## 1.0.2 (31 December 2026)

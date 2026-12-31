@@ -48,6 +48,32 @@ local s0 = a:GetScale()
 map.ScrollContainer.Child:SetScale(2) w:advance(0.2)
 check(math.abs(a:GetScale() * 2 - s0) < 0.001, "zoomed in: as large on the screen")
 map.ScrollContainer.Child:SetScale(1) w:advance(0.2)
+-- the game's own icon at Stratholme: our card under its tooltip, and our pin beside it
+map:SetMapID(1423) more("zed-three", "Stratholme", 15000) w:advance(0.7)
+local strat = pins()[1]
+check(strat ~= nil and strat.group.place == "Stratholme", "a pin for Stratholme")
+if strat then
+	local env, child = r.env, map.ScrollContainer.Child
+	local icon = env.CreateFrame("Frame", nil, child)
+	icon:SetSize(24, 24) icon:SetPoint("CENTER", child, "TOPLEFT", strat.nx * child:GetWidth(), -strat.ny * child:GetHeight()) icon:EnableMouse(true)
+	local k = child:GetEffectiveScale()
+	local cx, cy = (child:GetLeft() + strat.nx * child:GetWidth()) * k, (child:GetTop() - strat.ny * child:GetHeight()) * k
+	check(strat.px - strat.nx * child:GetWidth() >= 19, "it stands beside the game's icon, not on it")
+	env.GetCursorPosition = function() return cx, cy end
+	local function shownCard() for _, f in ipairs(r.frames) do if f.rows and f.foot and f:IsShown() then return f end end end
+	r.mouseOver = icon w:advance(0.2) check(shownCard() == nil, "no tooltip of the game: no card")
+	env.GameTooltip:SetOwner(icon, "ANCHOR_RIGHT") env.GameTooltip:SetText("Stratholme") env.GameTooltip:Show() w:advance(0.2)
+	local c = shownCard()
+	local _, to = nil, nil if c then _, to = c:GetPoint(1) end
+	check(c ~= nil and c.hang and c.title:GetText() == "Summons to Stratholme" and to == env.GameTooltip, "the game's tooltip is up: the card hangs on it")
+	check(env.GameTooltip:NumLines() == 1, "nothing is written in the game's tooltip")
+	W.Fire("DRIVERS") w:advance(0.7) check(shownCard() == c and c.hang == true, "it stays when the list changes")
+	cx = cx + 60 w:advance(0.2) check(shownCard() == nil, "somewhere else on the map: gone") cx = cx - 60
+	r.mouseOver = K.win or env.UIParent w:advance(0.2) check(shownCard() == nil, "something else in front of the map: none")
+	r.mouseOver = icon w:advance(0.2) check(shownCard() ~= nil, "and back") env.GameTooltip:Hide() w:advance(0.2) check(shownCard() == nil, "the game's tooltip shuts: so does the card")
+	r.mouseOver = nil icon:Hide()
+end
+W.drivers["zed-three"] = nil W.Fire("DRIVERS") map:SetMapID(1414) w:advance(0.7) on = pins() a, b = on[1], on[2] if a.group.place ~= "Ratchet" then a, b = b, a end
 -- the card and the click
 r.mouseOver = a w:advance(0.2)
 local card
@@ -87,6 +113,13 @@ for _, t in ipairs(tags) do print("      " .. t.group.place .. ": " .. #t.group.
 if #tags == 2 then
 	local l1, l2 = tags[1]:GetLeft(), tags[2]:GetLeft()
 	check(l1 + tags[1]:GetWidth() <= l2 or l2 + tags[2]:GetWidth() <= l1 or math.abs(tags[1]:GetTop() - tags[2]:GetTop()) >= 16, "they don't lie on each other")
+	local env, q = r.env, tags[1].point
+	local u = env.UIParent:GetEffectiveScale()
+	env.GetCursorPosition = function() return (q[1] + q[2]) / 2 * u, (q[3] + q[4]) / 2 * u end
+	r.mouseOver = taxi env.GameTooltip:SetOwner(taxi, "ANCHOR_RIGHT") env.GameTooltip:SetText("Ratchet") env.GameTooltip:Show() w:advance(0.2)
+	local c for _, f in ipairs(r.frames) do if f.rows and f.foot and f:IsShown() then c = f end end
+	check(c ~= nil and c.hang and c.owner == tags[1], "the game's own flight point: the card hangs on its tooltip")
+	env.GameTooltip:Hide() w:advance(0.2) check(c and not c:IsShown(), "and goes with it")
 	r:click(tags[1]) w:advance(0.3)
 	check(K.IsShown() and K.ride.place == tags[1].group.place, "a click opens the place")
 end
