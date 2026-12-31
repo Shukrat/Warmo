@@ -36,7 +36,7 @@ It speaks Wuber's network, so everybody on it can see and book each other. Run o
 - Wuber Hour keeps its name, since it belongs to the whole network.
 - New: `Net/Members.lua`. A rider who finds no driver for 20 seconds looks at who is in the network's hidden channel and asks
   a few of them by whisper, picked at random. It takes the place of a built-in list of drivers. The sending limits are unchanged.
-- The portal is painted like the kits' art, and the ends of its arms go over the ring. New icon to match.
+- The portal is painted like the kits' art, and the ends of its arms go over the ring. New icon to match. The small icon (minimap, settings, addon list) is drawn separately, by `art/small_icon.py` (1.0.1).
 - Under the shrunk orb the line no longer runs out of room.
 - Ride lists places under their zone. Searching a zone lists every driver in it with the place they summon to. "Tell me" on a
   zone goes off for any place in it; "Ask" on a zone goes out as its main town, since the network takes no whole zones.

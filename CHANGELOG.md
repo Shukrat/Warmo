@@ -2,3 +2,4 @@
 
 - Warmo now also uses Wyft's own channels, so you and people on Wyft find each other there too.
 - If Wuber's channels won't let you in, Wyft's keep you visible, and the Drive tab tells you so.
+- The minimap icon is redrawn so it's clean at that size.

@@ -577,14 +577,15 @@ function K.SyncMinimap()
 	if not Minimap then return end
 	if not mini then
 		mini = CreateFrame("Button", "WuberMinimapButton", Minimap)
-		mini:SetSize(32, 32)
+		mini:SetSize(28, 28) -- its rim is then as wide as the game's own minimap buttons'
 		mini:SetFrameStrata("MEDIUM")
 		mini:SetFrameLevel(8)
 		local t = mini:CreateTexture(nil, "ARTWORK")
 		t:SetAllPoints()
 		t:SetTexture("Interface\\AddOns\\Warmo\\Media\\icon")
 		local hi = mini:CreateTexture(nil, "HIGHLIGHT")
-		hi:SetAllPoints()
+		hi:SetPoint("CENTER")
+		hi:SetSize(42, 42) -- the light starts at the rim
 		hi:SetTexture(K.MEDIA .. "glow")
 		hi:SetBlendMode("ADD")
 		hi:SetVertexColor(1, 0.85, 0.4, 0.7)
