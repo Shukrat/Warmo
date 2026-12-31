@@ -689,7 +689,7 @@ local function learnPage(f, c)
 		for _, m in ipairs(d.Crew()) do if m.here then here[#here + 1] = { name = m.me and L["You"] or K.Short(m.name), key = m.key, lock = m.warlock, me = m.me } end end
 		for i = 1, 3 do
 			local m = here[i]
-			local x = 38 + (i - 1) * 112
+			local x = W1 / 2 - 160 + (i - 1) * 112
 			c:Slot(x + 26, y, 44, m and K.Letter(m.name) or "", m and K.Color(m.key, m.lock) or C.off)
 			c:Text(x, y + 50, 96, m and m.name or L["Empty"], 12, m and C.white or C.muted, "CENTER")
 			c:Text(x, y + 66, 96, i == 1 and L["summons"] or L["clicks"], 10, C.muted, "CENTER")

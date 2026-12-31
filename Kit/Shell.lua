@@ -11,7 +11,7 @@ W.Module("Kit.Shell", { "Kit.Look" })
 local K = W.Kit
 local C, L = K.C, W.L
 
-local WIDE, TALL, HEAD, IN = 396, 540, 32, 14 -- the window; how far the orb's middle is below its top edge
+local WIDE, TALL, HEAD, IN = 424, 540, 32, 14 -- the window; how far the orb's middle is below its top edge
 K.WIDE, K.TALL, K.HEAD = WIDE, TALL, HEAD
 local TABS = { "Ride", "Drive", "Crew", "Gold" }
 
