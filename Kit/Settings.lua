@@ -167,7 +167,7 @@ local PAGES = {
 	{ "WARMO", "Look", "The same choices as your kits.", function() return {
 		{ name = "Window", rows = {
 			slide("Size", 60, 160, 5, function() return math.floor(DR().Scale() * 100 + 0.5) end, function(v) DR().SetScale(v / 100) if K.win then K.win:SetScale(DR().Scale()) end end, pct),
-			{ kind = "check", name = "Minimap button", get = function() return W.db.minimapHidden ~= true end, set = function(v) W.db.minimapHidden = not v K.SyncMinimap() end },
+			{ kind = "check", name = "Minimap button", tip = "Right-click it for Ride, Drive and Settings. Without it, type /warmo settings to get back here.", get = function() return W.db.minimapHidden ~= true end, set = function(v) W.db.minimapHidden = not v K.SyncMinimap() end },
 			mine("Sounds", "sounds", true),
 			{ kind = "check", name = "Keep the orb still", tip = "The portal in the orb stops turning.", get = function() return W.db.reduceMotion == true end, set = function(v) W.db.reduceMotion = v end },
 			{ kind = "pick", name = "Server type", tip = "Who you can meet depends on it. Change it only if the network has it wrong.", list = { { "PvE", "PvE", 40 }, { "PvP", "PvP", 40 }, { "RP", "RP", 34 }, { "RPPvP", "RP-PvP", 54 }, { "HC", "Hardcore", 62 } },
@@ -313,7 +313,7 @@ local function meCard(l, x, y, w)
 		l:Hit(x + 56 + tw, y + 7, 18, 18, nil, { key = "rank", tip = rank })
 	end
 	-- (what riders on Warmo read: the note, and the gift under it)
-	local own, id, many = W.DriverList.Note(), A.Now()
+	local own, id, many = K.DriverNote({ note = W.DriverList.Note(), service = name, name = W.Me() }), A.Now()
 	local gift = id and W.Char().giftNote ~= false and A.Words(id, many) or nil
 	local more = own and gift and 15 or 0
 	l:Text(x + 52, y + 25, w - 160, own or gift or "", 11, C.note)

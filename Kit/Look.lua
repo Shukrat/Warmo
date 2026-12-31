@@ -334,6 +334,19 @@ function Canvas:Seg(x, y, h, list, cur, fn, size)
 	return x + 1
 end
 
+-- What a driver wrote about themselves, or nil when there's nothing to read: no note, or only their own name again. A list shows no
+-- line then, so the notes people did write stand out. d: { note, service, name }
+function K.DriverNote(d)
+	local note = W.Str(d.note)
+	note = note and strtrim(note)
+	if not note or note == "" then return nil end
+	local low = note:lower()
+	for _, name in ipairs({ W.Str(d.service) or "", W.Str(d.name) or "", W.Str(d.name) and W.Short(d.name) or "" }) do
+		if low == strtrim(name):lower() then return nil end
+	end
+	return note
+end
+
 -- What stands in a driver's slot: the picture they picked (W.BADGES, field 12 of their beacon; Wuber and Wyft send the same six), else
 -- the first letter of their name.
 function K.Badge(badge) -- its id, or nil for none (the network says "" for none)

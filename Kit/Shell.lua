@@ -1,11 +1,11 @@
 -- Module: Kit.Shell
 -- Purpose: Warmo's window, hung on the orb: four tabs, the shrunk view with the riders round it, the small cards beside it, the minimap
 --   button and /warmo. Also W.UI and W.Driver: the few things the engine asks of whatever window there is.
--- API: K.Open, K.Shrink, K.Toggle, K.Card, K.Drop, K.Toast, K.Page, K.Draw, K.GoOnline, K.OrbWanted, K.OrbSize, K.OrbRoom, K.OrbPlan, K.TurnOn
+-- API: K.Open, K.Shrink, K.Toggle, K.Card, K.Drop, K.Toast, K.Page, K.Draw, K.GoOnline, K.OrbWanted, K.OrbSize, K.OrbRoom, K.OrbPlan, K.TurnOn, K.MinimapMenu
 -- Uses: Kit.Look
 -- Later: Kit.Ride, Kit.Drive, Kit.Crew, Kit.Gold, Kit.Settings (each adds its page), Drive.*, Net.*
 -- Events: login, Listen DRIVE, DRIVE_CREW, DRIVE_CUT, DRIVE_STATIONS, DRIVERS, RIDE, SETTINGS, CLICKERS, BOUNTY, WATCH_HIT, FAV_ONLINE,
---   DRIVE_ALERT, DRIVE_BLOCKED, DRIVE_OFFER, DRIVE_REQUEST, DRIVE_PAID, TRADE_SHOW, TRADE_CLOSED; fires -
+--   DRIVE_ALERT, DRIVE_BLOCKED, DRIVE_OFFER, DRIVE_REQUEST, DRIVE_PAID, On GLOBAL_MOUSE_DOWN, TRADE_SHOW, TRADE_CLOSED; fires -
 local _, W = ...
 W.Module("Kit.Shell", { "Kit.Look" })
 local K = W.Kit
@@ -43,9 +43,11 @@ end
 
 function K.OrbWanted() return K.View() ~= "off" end
 function K.OrbSize()
-	if K.View() ~= "open" then return math.floor(112 * math.max(50, math.min(150, K.DB().orbSize or 100)) / 100 + 0.5) end
-	if K.tab == "Drive" or K.tab == "Ride" and riding() then return 140 end
-	return 84
+	local db = K.DB()
+	-- shrunk: as large as it last was in the window, so shrinking doesn't change it (the setting is a share of that)
+	if K.View() ~= "open" then return math.floor((W.Num(db.orbWas) or 84) * math.max(50, math.min(150, db.orbSize or 100)) / 100 + 0.5) end
+	db.orbWas = (K.tab == "Drive" or K.tab == "Ride" and riding()) and 140 or 84
+	return db.orbWas
 end
 -- how much room what hangs on it takes: left, right, up, down of its middle
 function K.OrbRoom(size)
@@ -137,14 +139,16 @@ local function drawHeader()
 	c:Rect(1, HEAD - 1, WIDE - 2, 1, C.faint, 2)
 	local x = 6
 	for i, name in ipairs(TABS) do
-		if i == 3 then x = WIDE - 44 - 2 * 44 end
+		if i == 3 then x = WIDE - 46 - 2 * 44 end
 		local on = K.tab == name
 		c:Button(x, 1, 44, HEAD - 2, L[name], function() K.Open(name) end, { key = "tab" .. name, bare = true, ink = on and C.gold or C.grey, size = 13 })
 		if on then c:Rect(x + 4, HEAD - 3, 36, 2, C.bright, 3) end
 		x = x + 44
 	end
-	c:Button(WIDE - 44, 4, 20, 24, nil, function() K.OpenSettings() end, { icon = "gear", bare = true, ink = C.slot, iconSize = 15, tip = L["Settings"] })
-	c:Button(WIDE - 24, 4, 22, 24, nil, function() K.Shrink() end, { icon = "minus", bare = true, ink = C.slot, iconSize = 15, tip = L["Shrink to the orb"] })
+	c:Button(WIDE - 46, 4, 22, 24, nil, function() K.Shrink() end, { icon = "shrink", bare = true, ink = C.slot, iconSize = 16, tip = L["Shrink to the orb"] })
+	-- (a ride or driving keeps the orb, whatever is closed: K.View)
+	c:Button(WIDE - 24, 4, 22, 24, nil, function() K.Close() end, { icon = "x", bare = true, ink = C.slot, iconSize = 14, key = "close", tip = L["Close"],
+		tipText = (driving() or riding()) and L["The orb stays while you're driving or riding."] or nil })
 	c:End()
 end
 
@@ -572,7 +576,43 @@ W.Listen("DRIVE", function() if rawget(_G, "TradeFrame") and TradeFrame:IsShown(
 -- The minimap button, and /warmo
 ---------------------------------------------------------------------------
 
-local mini
+local mini, menu
+local MENU = { "Ride", "Drive", "Settings" }
+-- the right-click menu: under the button, gone with a pick, a click anywhere else or Esc
+function K.MinimapMenu(on)
+	if on == nil then on = not (menu and menu:IsShown()) end
+	if not on then
+		if menu then menu:Hide() end
+		return
+	end
+	if not menu then
+		menu = CreateFrame("Frame", "WarmoMinimapMenu", UIParent)
+		menu:SetSize(120, 8 + 24 * #MENU)
+		menu:SetFrameStrata("FULLSCREEN_DIALOG")
+		menu:SetClampedToScreen(true)
+		menu:EnableMouse(true)
+		K.Panel(menu)
+		menu:Hide()
+		if type(UISpecialFrames) == "table" then UISpecialFrames[#UISpecialFrames + 1] = "WarmoMinimapMenu" end
+		menu.c = K.Canvas(menu)
+		menu.c.name = "menu"
+	end
+	local c = menu.c
+	c:Begin()
+	for i, name in ipairs(MENU) do
+		c:Button(4, 4 + (i - 1) * 24, 112, 24, L[name], function() menu:Hide() K.Open(name) end, { key = "menu" .. name, bare = true, size = 13 })
+	end
+	c:End()
+	menu:SetScale(DR().Scale())
+	menu:ClearAllPoints()
+	menu:SetPoint("TOPRIGHT", mini, "BOTTOM", 0, -2)
+	GameTooltip:Hide()
+	menu:Show()
+end
+W.On("GLOBAL_MOUSE_DOWN", function()
+	if menu and menu:IsShown() and W.Plain(menu:IsMouseOver()) ~= true and W.Plain(mini:IsMouseOver()) ~= true then menu:Hide() end
+end)
+
 function K.SyncMinimap()
 	if not Minimap then return end
 	if not mini then
@@ -591,8 +631,12 @@ function K.SyncMinimap()
 		hi:SetVertexColor(1, 0.85, 0.4, 0.7)
 		mini:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		mini:RegisterForDrag("LeftButton")
-		mini:SetScript("OnClick", function(_, btn) if btn == "RightButton" then K.OpenSettings() else K.Toggle() end end)
-		mini:SetScript("OnEnter", function(self) K.Tip(self, "Warmo", L["Click to open or close. Right-click for settings."]) end)
+		mini:SetScript("OnClick", function(_, btn)
+			if btn == "RightButton" then return K.MinimapMenu() end
+			K.MinimapMenu(false)
+			K.Toggle()
+		end)
+		mini:SetScript("OnEnter", function(self) K.Tip(self, "Warmo", L["Click to open or close. Right-click for the menu."]) end)
 		mini:SetScript("OnLeave", function() GameTooltip:Hide() end)
 		local function place(a)
 			local r = (W.Num(Minimap:GetWidth()) or 140) / 2 + 8
@@ -600,6 +644,7 @@ function K.SyncMinimap()
 			mini:SetPoint("CENTER", Minimap, "CENTER", math.cos(math.rad(a)) * r, math.sin(math.rad(a)) * r)
 		end
 		mini:SetScript("OnDragStart", function(self)
+			K.MinimapMenu(false)
 			self:SetScript("OnUpdate", function()
 				local mx, my = Minimap:GetCenter()
 				local px, py = GetCursorPosition()
@@ -613,6 +658,7 @@ function K.SyncMinimap()
 		place(W.Num(W.db.minimapAngle) or 215)
 	end
 	mini:SetShown(W.db.minimapHidden ~= true)
+	if W.db.minimapHidden == true then K.MinimapMenu(false) end
 end
 
 local function run(msg)

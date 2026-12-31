@@ -155,6 +155,8 @@ local function byPrice(a, b)
 	if first ~= nil then return first end
 	local pa, pb = W.OrderPrice(a), W.OrderPrice(b)
 	if pa ~= pb then return pa < pb end
+	local ta, tb = W.TieRank(a.key), W.TieRank(b.key) -- (Warmo: not the alphabet, which named the same driver to everybody)
+	if ta ~= tb then return ta < tb end
 	return tostring(a.key) < tostring(b.key)
 end
 

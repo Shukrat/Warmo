@@ -3,8 +3,8 @@
 --   the ride itself, whose next click is on the orb.
 -- API: K.RidePlan, K.RiderPlaces, K.ShowDriver, K.Search, K.rideEnd
 -- Uses: Kit.Shell
--- Later: Net.Rides, Net.Beacons, Net.DriverList, Net.Favourites, Net.Bounty, Core.Places
--- Events: Listen RIDE; fires -
+-- Later: Kit.Reach, Net.Rides, Net.Beacons, Net.DriverList, Net.Favourites, Net.Bounty, Core.Places
+-- Events: Listen RIDE, OWN_ROW; fires -
 local _, W = ...
 W.Module("Kit.Ride", { "Kit.Shell" })
 local K = W.Kit
@@ -28,6 +28,18 @@ local function zoneOf(place)
 	return p.kind == "zone" and p.name or p.zone, p
 end
 
+-- The player's own row while they drive, and what to say under it: words, colour. It is what came back from the riders' channel
+-- (W.OwnRow), so it stands in the list only if riders get it too; gone when riders can't see me.
+local function own()
+	local d = W.OwnRow()
+	local r = d and d.dest and K.Reach()
+	if not r or r.level == "bad" and r.key ~= "full" then return nil end
+	if r.level == "ok" then return d, r.line, C.good end
+	if r.key == "noproof" then return d, L["On the list, nobody else heard lately"], C.muted end
+	return d, r.line, r.level == "check" and C.muted or C.warn
+end
+W.Listen("OWN_ROW", function() K.Soon() end)
+
 local function drivers()
 	local db, out = K.DB(), {}
 	local most = tonumber(db.hideAbove) or 0
@@ -37,6 +49,7 @@ local function drivers()
 			out[#out + 1] = d
 		end
 	end
+	out[#out + 1] = own() and W.OwnRow() or nil -- (whatever the filters say: it is there to be found)
 	local quick, favs = db.order == "quick", K.On("favFirst")
 	table.sort(out, function(a, b)
 		if favs then
@@ -53,6 +66,9 @@ local function drivers()
 			if pa ~= pb then return pa < pb end
 			if qa ~= qb then return qa < qb end
 		end
+		-- alike: this rider's own steady shuffle, never the alphabet (somebody else sees another order)
+		local ta, tb = W.TieRank(a.key), W.TieRank(b.key)
+		if ta ~= tb then return ta < tb end
 		return tostring(a.key) < tostring(b.key)
 	end)
 	return out
@@ -135,6 +151,7 @@ end
 
 local function waitWords(d)
 	local n = W.Num(d.queue) or 0
+	if d.state == "paused" then return L["Paused"] end -- (only ever the player's own row)
 	if d.state ~= "open" then return L["group is full"] end
 	if n <= 0 then return L["no wait"] end
 	return W.Plural(n, "%d waiting", "%d waiting")
@@ -336,29 +353,44 @@ local function clear() st.q, st.place, st.zone, st.more = "", nil, nil, nil end
 -- where: the place they summon to, on a line of its own (a search for a zone)
 local function driverRow(c, x, y, w, d, where)
 	local open = st.more == d.key
-	local note = W.Str(d.note)
-	if note == "" then note = nil end
+	local note = K.DriverNote(d)
 	local gift = d.gift and W.Drive.Amenity.Words(d.gift, d.giftMany) or nil
 	if not note then note, gift = gift, nil end -- (the note's line, then one more for the gift)
 	local more = (where and note and 13 or 0) + (gift and 13 or 0)
 	if open then c:Rect(x - 4, y, w + 8, 98 + more, C.row, 1) end
-	local fav = W.IsFav(d.key)
-	c:Slot(x + 2, y + 6, 28, K.Face(d.badge, d.service or d.name), fav and C.gold or K.Badge(d.badge) and C.slot or C.lock)
+	local fav = not d.me and W.IsFav(d.key)
+	local seen, ink
+	if d.me then
+		seen, ink = select(2, own())
+		if seen and (where or note) then more = more + 13 end
+		c:Rect(x - 4, y, w + 8, 40 + more, C.row, 1)
+	end
+	local ny = (where or note or seen) and y + 6 or y + 13 -- nothing to say: the name alone, level with the fare
+	c:Slot(x + 2, y + 6, 28, K.Face(d.badge, d.service or d.name), (fav or d.me) and C.gold or K.Badge(d.badge) and C.slot or C.lock)
 	local name = W.Str(d.service) or K.Short(d.name, "driver")
-	local _, _, tw = c:Text(x + 38, y + 6, 0, name, 12, C.white)
+	local _, _, tw = c:Text(x + 38, ny, 0, name, 12, C.white)
 	local wmax = w - 38 - 120
 	local nx = x + 38 + math.min(tw, wmax) + 6
 	local medal, rank = K.Rank(d.rank)
-	if medal then c:Pic(nx - 1, y + 6, 14, 14, medal) nx = nx + 17 end
-	if fav then c:Pic(nx, y + 8, 10, 10, "heart", C.gold) nx = nx + 14 end
-	c:Text(nx, y + 7, math.max(20, x + w - 122 - nx), waitWords(d) .. (d.wuberHour and ", " .. L["Wuber Hour"] or ""), 10, C.muted)
-	local free = W.GuildRideWith(d)
+	if medal then c:Pic(nx - 1, ny, 14, 14, medal) nx = nx + 17 end
+	if fav then c:Pic(nx, ny + 2, 10, 10, "heart", C.gold) nx = nx + 14 end
+	c:Text(nx, ny + 1, math.max(20, x + w - 122 - nx), waitWords(d) .. (d.wuberHour and ", " .. L["Wuber Hour"] or ""), 10, C.muted)
+	local free = not d.me and W.GuildRideWith(d)
 	if where then c:Text(x + 38, y + 21, w - 38 - 122, where, 10, C.body) end
-	c:Text(x + 38, y + 21 + (where and note and 13 or 0), w - 38 - 122, note or not where and name ~= K.Short(d.name, "driver") and K.Short(d.name, "driver") or "", 10, C.note)
-	if gift then c:Text(x + 38, y + 21 + more, w - 38 - 122, gift, 10, C.note) end
+	if note then c:Text(x + 38, y + 21 + (where and 13 or 0), w - 38 - 122, note, 10, C.note) end
+	if gift then c:Text(x + 38, y + 21 + (where and 13 or 0) + 13, w - 38 - 122, gift, 10, C.note) end
 	c:Text(x + w - 118, y + (free and 6 or 13), 56, free and L["free"] or K.Money(d.price), 12, free and C.good or C.bright, "RIGHT")
 	if free then c:Text(x + w - 118, y + 21, 56, L["guild"], 10, C.muted, "RIGHT") end
-	c:Hit(x - 4, y, w - 56, 40 + more, function() st.more = not open and d.key or nil end, { key = "row" .. d.key, tip = rank and name, tipText = rank })
+	if d.me then
+		if seen then c:Text(x + 38, y + 21 + more, w - 38 - 122, seen, 10, ink) end
+		c:Text(x + w - 54, y + 13, 54, L["You"], 12, C.gold, "CENTER")
+		c:Hit(x - 4, y, w + 8, 40 + more, function() K.Open("Drive") end, { key = "row" .. d.key, tip = L["This is you"], tipText = L["Your ride as it came back from the riders' channel. Click for Drive."] })
+		return 42 + more
+	end
+	-- who it is behind a name they made up, on hover
+	local who = K.Short(d.name, "driver")
+	local hover = who ~= name and (rank and who .. "\n" .. rank or who) or rank
+	c:Hit(x - 4, y, w - 56, 40 + more, function() st.more = not open and d.key or nil end, { key = "row" .. d.key, tip = hover and name, tipText = hover })
 	c:Button(x + w - 54, y + 6, 54, 28, L["Book"], function() book(d) end, { key = "book" .. d.key, off = W.RideActive() })
 	if not open then return 42 + more end
 	local yy = y + 42 + more
@@ -690,8 +722,9 @@ local function rideView(f, c)
 	local _, _, tw = c:Text(10, 164, W1 - 20, W.Str(r.service) or K.Short(r.driver, "driver"), 12, C.grey, "CENTER")
 	if d and K.Badge(d.badge) then c:Slot((W1 - tw) / 2 - 28, 160, 22, K.Face(d.badge)) end
 	local gift = d and d.gift and W.Drive.Amenity.Words(d.gift, d.giftMany) or nil
-	if d and d.note then c:Text(10, 182, W1 - 20, d.note, 11, C.note, "CENTER") end
-	if gift then c:Text(10, d.note and 197 or 182, W1 - 20, gift, 11, C.note, "CENTER") end
+	local note = d and K.DriverNote(d)
+	if note then c:Text(10, 182, W1 - 20, note, 11, C.note, "CENTER") end
+	if gift then c:Text(10, note and 197 or 182, W1 - 20, gift, 11, C.note, "CENTER") end
 	local at = over and 5 or AT[r.state] or 1
 	for i, name in ipairs(STEPS) do
 		local x = 32 + (i - 1) * 90

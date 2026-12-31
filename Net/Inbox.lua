@@ -140,7 +140,11 @@ W.On("CHAT_MSG_ADDON", function(prefix, text, chan, sender, _, _, localID, chanN
 	local onName = chan == "CHANNEL" and not viaComm and (chanName and chanName ~= "" and chanName or W.Mod("Net.ChannelSlots").nameOf(nil, localID)) or nil
 	local onWyft = onName ~= nil and W.IsWyftChannel ~= nil and W.IsWyftChannel(onName)
 	if onWyft then W.WyftHeard(onName) end -- (somebody's words came over it: the name works)
-	if key == myKey() and onWyft then return end -- (our copy: no word on our own channel)
+	if key == myKey() and onWyft then -- (our copy: no word on our own channel)
+		local kind, _, f = W.Decode(text)
+		if kind == "D" then BeaconsMod.rowBack(f) end
+		return
+	end
 	if key == myKey() then -- our own echo
 		if viaComm then
 			comm.echoAt = now()
@@ -157,7 +161,7 @@ W.On("CHAT_MSG_ADDON", function(prefix, text, chan, sender, _, _, localID, chanN
 			if slots.echo then slots.echo(chanName, localID, what) end
 		end
 		local kind, _, f = W.Decode(text)
-		if kind == "D" and chan == "CHANNEL" and not viaComm then BeaconsMod.OwnEcho(f) end -- (2.9.9: what the others read of us now)
+		if kind == "D" and chan == "CHANNEL" and not viaComm then BeaconsMod.OwnEcho(f) BeaconsMod.rowBack(f) end -- (2.9.9: what the others read of us now)
 		if kind == "VG" and chan == "CHANNEL" and not viaComm then -- (2.9.19 Net.Vig: my proof is out for all who wait)
 			local vig = W.Mod("Net.Vig")
 			if vig.echo then W.Safe("vig", vig.echo) end

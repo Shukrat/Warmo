@@ -1,11 +1,8 @@
-## 1.0.1 (31 December 2026)
+## 1.0.2 (31 December 2026)
 
-- Warmo now also uses Wyft's own channels, so you and people on Wyft find each other there too.
-- If Wuber's channels won't let you in, Wyft's keep you visible, and the Drive tab tells you so.
-- Drivers on the Ride tab show the picture they picked, from Wuber, Wyft or Warmo, instead of only a letter, and a medal for their rank. Hover the row for the rank and how many summons they have.
-- Pick your own picture under Settings > How you appear.
-- Your gift is added to your note instead of replacing it. Riders on Warmo see both in full; Wuber and Wyft show 32 letters, so your note comes first there.
-- The minimap icon is redrawn so it's clean at that size.
-- The window is a little wider, so Crew no longer touches the orb on the Drive tab.
-- Fixed: the message box under Settings no longer flickers while you type. A long message scrolls inside it.
-- On the Ride tab, click a zone or a place to fold it away. It stays folded until you click it again.
+- Drivers without a note no longer show their character's name in its place, so the notes people did write stand out. Hover a driver to see the character behind a made-up name.
+- The window has a close button in the corner, with a new minimize button to its left. If you're driving or riding, the orb stays when you close.
+- Right-click the minimap button for a menu: Ride, Drive and Settings. Settings are no longer a button in the window; `/warmo settings` opens them too.
+- While you're driving, you're in the Ride list too, marked "You". Your row appears once your ride has come back from the riders' channel, with a line saying whether riders can see you, and goes away if they can't.
+- Drivers with the same fare and wait are no longer listed by name. Each rider sees them in a different order, so nobody is first for everybody. The "driver online" alerts pick the same way.
+- Minimizing no longer changes the size of the orb. It stays as large as it was in the window; "Orb size when shrunk" in the settings still makes it larger or smaller from there.

@@ -65,6 +65,7 @@ do -- a driver on Warmo, a rider on Wyft
 	w:advance(90)
 	local see = d.W.Kit.Reach()
 	check(see ~= nil and (see.key == "wyft") == WITH, "the Drive tab says: " .. tostring(see and see.line))
+	check((d.W.OwnRow() ~= nil) == WITH, "their own row came back over Wyft's channel")
 	print("      driver in:", names(d, "Wuber"), "/", names(d, "Wyft"))
 	local r = wyft(w, "Wy Rider", "MAGE", "Orgrimmar")
 	w:advance(15) r.Y.UI.Show("home")
