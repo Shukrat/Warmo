@@ -5,6 +5,7 @@ First version of Warmo, a modified version of Wuber 3.0.3 by Anita Lift.
 - No VIG and no founders list.
 - Riders show the step they're on, with one button that whispers them the right line.
 - Every place keeps its own fare, and you can give riders a small gift with their summon.
+- New players find drivers without knowing anybody, and nobody is asked first.
 - Guildies can ride free, if you turn it on.
 - Keep a note on a rider. Riders can give their driver stars, which only the driver sees.
 - When your crew covers more than one place, turn each one on or off.

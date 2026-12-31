@@ -66,6 +66,7 @@ Net\RingTurn.lua
 Net\RingList.lua
 Net\RingTrust.lua
 Net\GroupRoute.lua
+Net\Members.lua
 Net\Portal.lua
 Net\Bounty.lua
 Net\Provider.lua
