@@ -1,7 +1,7 @@
 -- Module: Kit.Drive
 -- Purpose: the Drive tab: the riders with the step each is on and one button that whispers them the right line; the place, the fare and
 --   the gift; going online, pausing and stopping; the walk through a first ride; the page for other classes.
--- API: K.Note, K.NoteBox, K.Riders, K.Whisper, K.Bags, K.FareAt, K.SetFare, K.LearnPlan, K.Learn, K.Near
+-- API: K.Note, K.NoteBox, K.Riders, K.Whisper, K.Bags, K.FareAt, K.SetFare, K.FareBoxes, K.LearnPlan, K.Learn, K.Near
 -- Uses: Kit.Shell
 -- Later: Drive.*, Net.*
 -- Events: login, Listen SETTINGS, On TRADE_SHOW; fires -
@@ -132,12 +132,20 @@ function K.FareAt(place)
 	return W.Num(f[place or "*"]) or W.Num(f["*"]) or W.Num(W.Char().price) or W.MIN_PRICE
 end
 function K.SetFare(place, copper)
-	copper = math.max(W.MIN_PRICE, math.min(500000, math.floor(copper)))
+	copper = math.max(W.MIN_PRICE, math.min(99999900, math.floor(copper)))
 	fares()[place or "*"] = copper
 	if place == nil or W.SamePlace(place, K.Here()) then DR().SetPrice(K.FareAt(K.Here())) end
 	K.Soon()
 	return copper
 end
+-- the fare of a place, typed in gold and silver
+function K.FareBoxes(c, key, x, y, h, place, cost, dim)
+	c:Coins(key .. tostring(place or "*"), x, y, h, cost, function(copper, left)
+		K.SetFare(place, copper)
+		if left and copper < W.MIN_PRICE then K.Toast(W.Lf("The lowest fare is %s.", K.Money(W.MIN_PRICE)), "warn") end
+	end, dim)
+end
+
 -- the fare follows the driver from place to place
 local lastPlace
 local function followPlace()
@@ -328,7 +336,7 @@ local function part(f, c, y, bottom)
 		end
 	elseif st.part == "fare" then
 		local cost = W.Num(W.Char().price) or 0
-		plusMinus(c, x + w - 142, y + 5, K.Money(cost), function() K.SetFare(here, cost - 1000) end, function() K.SetFare(here, cost + 1000) end, 60)
+		K.FareBoxes(c, "fare", x + w - 32 - K.COINS, y + 5, 24, here, cost)
 		local at, near, zone = K.Near()
 		yy = yy + head(l, 0, yy, W.Lf("Drivers at %s", W.PlaceLabel(here)))
 		for _, o in ipairs(at) do yy = yy + line(l, 0, yy, lw, { name = o.name, letter = K.Face(o.badge, o.name), about = o.about, fare = K.Money(o.cost), on = o.me, rim = not o.badge and C.lock or nil }) end
@@ -678,10 +686,8 @@ local function learnPage(f, c)
 		c:Text(78, y + 38, W1 - 110, L["It's always the place you're standing at. Walk somewhere else and it changes by itself."], 11, C.grey, "LEFT", true)
 		y = y + 92
 		c:Slot(30, y, 34, { icon = "coin" })
-		c:Text(78, y, 160, L["Each rider pays you"], 11, C.muted)
-		c:Text(78, y + 15, 160, K.Money(cost), 15, C.white)
-		c:Button(W1 - 96, y + 3, 32, 30, "-", function() K.SetFare(here, cost - 1000) end, { size = 16, key = "less" })
-		c:Button(W1 - 58, y + 3, 32, 30, "+", function() K.SetFare(here, cost + 1000) end, { size = 16, key = "more" })
+		c:Text(78, y + 11, W1 - 110 - K.COINS, L["Each rider pays you"], 11, C.muted)
+		K.FareBoxes(c, "learn", W1 - 26 - K.COINS, y + 5, 24, here, cost)
 		local _, _, _, lo, hi = K.Near()
 		c:Text(78, y + 40, W1 - 110, not lo and L["Nobody else summons here right now."] or cost < lo and W.Lf("Others here take %s to %s, so you are the cheapest.", K.Money(lo), K.Money(hi))
 			or cost > hi and W.Lf("Others here take %s to %s. Riders may pick them first.", K.Money(lo), K.Money(hi)) or W.Lf("Others here take %s to %s.", K.Money(lo), K.Money(hi)), 11, C.grey, "LEFT", true)

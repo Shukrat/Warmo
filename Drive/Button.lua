@@ -169,6 +169,7 @@ local LOOK = {
 	click = { { 1, 0.80, 0.35 }, 0.95, 11 }, portal = { { 0.66, 0.36, 0.94 }, 1, 4 },
 	held = { { 0.35, 0.95, 0.40 }, 1, 4, true }, -- (true: the portal itself takes the colour)
 	wait = { nil, 0.55, 28 }, off = { nil, 0.18, 44 },
+	fight = { nil, 0.45, 44 }, -- (paused by a fight: dimmer than waiting, but there)
 }
 
 local function art(b, file, layer, sub)
@@ -224,16 +225,15 @@ end
 -- what lights it: a click that does something, a portal to click, or nothing
 local function lookOf(plan)
 	if plan.look then return plan.look end
+	if plan.paused then return "fight" end
 	if plan.type or plan.lead or plan.box or plan.turnOn or plan.run then return "click" end
 	if plan.busyName and plan.busyCaster ~= W.myKey then return "portal" end
 	if plan.color == "off" then return "off" end
 	return "wait"
 end
 
-local function paint(b, plan, combat)
-	local look = lookOf(plan)
-	DR.Portal.Sync(look == "portal" and not plan.look and not combat)
-	if look == "portal" and not plan.look and DR.Portal.Holding() then look = "held" end
+-- the pictures and numbers of a face: the orb itself, or its stand-in
+local function dress(b, look, mid, shards, combat)
 	b.look = look
 	local l = LOOK[look]
 	for _, t in ipairs({ b.swirl, b.tips }) do
@@ -244,13 +244,45 @@ local function paint(b, plan, combat)
 	b.tips:SetAlpha(l[2])
 	b.glow:SetShown(l[1] ~= nil and not combat)
 	if l[1] then b.glow:SetVertexColor(l[1][1], l[1][2], l[1][3], 1) end
-	b.mid:SetText(plan.pays and K.Money(plan.pays) or plan.mid or "")
-	local shards = DR.IsWarlock() and call("Shards") or nil
+	b.mid:SetText(mid)
 	b.badge:SetShown(shards ~= nil)
 	if shards then
 		b.count:SetText(shards)
 		b.badge:SetWidth(math.max(20, (num(b.count:GetStringWidth()) or 8) + 12))
 	end
+end
+
+-- The game refuses to show the orb in a fight. A window opened then, with the orb put away, gets a picture of it in its place:
+-- no button, nothing to click, gone as soon as the orb itself is back.
+local stand
+function B.StandIn()
+	local b, win = DR.button, K.win
+	local on = b ~= nil and win ~= nil and win:IsShown() == true and b:IsShown() ~= true and W.InCombat() and b.words ~= nil
+	if not on then
+		if stand then stand:Hide() end
+		return
+	end
+	if not stand then
+		stand = CreateFrame("Frame", nil, win)
+		build(stand)
+		stand:SetPoint("CENTER", win, "TOP", 0, -K.IN) -- (where the orb's middle is; not hung on the orb, which is protected)
+	end
+	local size = K.OrbSize()
+	stand:SetFrameLevel(60)
+	stand:SetSize(size, size)
+	B.Sized(stand, size)
+	dress(stand, b.words.look, b.words.mid, b.words.shards, true)
+	stand:Show()
+	B.stand = stand
+end
+
+local function paint(b, plan, combat)
+	local look = lookOf(plan)
+	DR.Portal.Sync(look == "portal" and not plan.look and not combat)
+	if look == "portal" and not plan.look and DR.Portal.Holding() then look = "held" end
+	local mid = plan.pays and K.Money(plan.pays) or plan.mid or ""
+	local shards = DR.IsWarlock() and call("Shards") or nil
+	dress(b, look, mid, shards, combat)
 	local title, sub = plan.title or "", plan.sub or ""
 	if sub == DR.CREW_LINE then sub = DR.CrewLine() or sub end
 	if plan.busyName and not plan.type and not plan.rider then
@@ -262,7 +294,7 @@ local function paint(b, plan, combat)
 		end
 	end
 	if combat and not plan.paused then sub = "|cffff8080" .. W.L["in combat"] .. "|r  " .. sub end
-	b.words = { title = title, sub = sub, look = look, shards = shards }
+	b.words = { title = title, sub = sub, look = look, shards = shards, mid = mid }
 	if K.OrbPainted then W.Safe("orb words", K.OrbPainted, b.words) end
 end
 
@@ -346,6 +378,7 @@ function B.Refresh()
 	if b.shown.turn ~= was.turn then state.turnAt = now() end
 	paint(b, plan, false)
 	B.Place()
+	B.StandIn()
 	local t = plan.acceptTrade -- (the right gold lies in their trade: heard once)
 	if t and t == DR.trade and not t.acceptSoundPlayed and t.money >= (plan.acceptMin or 0) then
 		t.acceptSoundPlayed = true

@@ -29,6 +29,7 @@ local SILENT, SILENT_SENDS = 15, 2 -- s for anything to be heard there after a s
 local SKIP, SKIP_MAX = 300, 1800   -- s a name that failed is passed over, doubling up to the second
 local VOICE_KEEP, VOICES = 600, 2  -- s a driver's word on where they speak counts; drivers who have to name a place
 local ASK_GAP, ASKS = 20, 3 -- s between a rider's questions there while our own channel is down, and how many a visit
+local OURS_FIRST = 45     -- s our own channel is given to get in before this one takes a place in the chat list
 local WAIT = 90           -- s a message may wait for the join, or for room in the budget
 
 local place, askedAt = 1, nil        -- the place of the name in use; when its join was asked (nil: not, or in it)
@@ -38,6 +39,7 @@ local voices = {}  -- driver key -> { place, at }
 local waiting = {} -- "D" (or X) and other kinds -> { at, kind, args }
 local heardAt = -1e9 -- when anything was last heard on the name in use, ours too
 local asks, askAt = 0, -1e9 -- a rider's questions there since the name was joined, and the last one
+local wantedAt     -- since when Warmo wants to be there
 local said = {}    -- the same -> the last { kind, args } handed over
 
 local function now() return GetTime() end
@@ -240,12 +242,14 @@ end
 function W.WyftTick()
 	if not nameAt(place) then return end
 	if not inUse() then
+		wantedAt = nil
 		waiting, said, voices, askedAt, unheard, firstUnheard, asks = {}, {}, {}, nil, 0, nil, 0
 		for i = 1, PLACES do leave(nameAt(i)) end
 		return
 	end
 	if W.InBattleground() then return end
 	local t = now()
+	wantedAt = wantedAt or t
 	local _, taken = channels()
 	if askedAt and t - askedAt >= JOIN_WAIT and not joined(nameAt(place)) then
 		failed()
@@ -271,6 +275,9 @@ function W.WyftTick()
 	end
 	-- (ours first: a rider or driver whose own channel is on its way does not wait behind this one)
 	if askedAt or skipped(place) or taken > ROOM or not BaseMod.joinReady() then return end
+	-- (names that refuse stay in the game's list until a logout: a place taken here meanwhile could be the one our own channel needed)
+	local slots = W.Mod("Net.ChannelSlots")
+	if not W.OnNetwork() and t - wantedAt < OURS_FIRST and not (slots.shutOut and slots.shutOut()) then return end
 	local join = JoinTemporaryChannel or JoinChannelByName
 	if not join then return end
 	askedAt = t

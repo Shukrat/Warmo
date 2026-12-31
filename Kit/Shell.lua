@@ -12,7 +12,7 @@ local K = W.Kit
 local C, L = K.C, W.L
 
 local WIDE, TALL, HEAD, IN = 424, 540, 32, 14 -- the window; how far the orb's middle is below its top edge
-K.WIDE, K.TALL, K.HEAD = WIDE, TALL, HEAD
+K.WIDE, K.TALL, K.HEAD, K.IN = WIDE, TALL, HEAD, IN
 local TABS = { "Ride", "Drive", "Crew", "Gold" }
 
 local win, small, header
@@ -292,6 +292,7 @@ function K.Draw()
 		for _, p in pairs(K.pages) do if p.frame then p.frame:SetShown(p == cur) end end
 		if cur then W.Safe("page " .. K.tab, cur.draw) end
 	end
+	W.Safe("orb stand-in", DR().Button.StandIn)
 	W.Safe("small", drawSmall)
 	if K.DrawSettings then W.Safe("settings", K.DrawSettings) end
 	W.Safe("cards", K.PlaceCards)

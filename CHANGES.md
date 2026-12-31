@@ -4,6 +4,20 @@ Warmo is a modified version of **Wuber 3.0.3** by Anita Lift (https://github.com
 Both are under the GNU General Public License, version 3 only (see `LICENSE`). Warmo is not made or endorsed by Wuber's author.
 It speaks Wuber's network, so everybody on it can see and book each other. Run only one of them.
 
+## 1.0.3 (31 December 2026)
+- Back, off by default: summons on the world map and on the flight master's map (`Kit/Map.lua`, after Wuber's `UI/Map` and
+  `UI/FlightPins.lua`). One small portal a place, for whoever the Ride tab lists. Pointing at the
+  game's own icon there shows the same card under its tooltip, which itself is left alone. No price tags, rings, route line, dimming or "Ride here".
+- With that on, an open world map makes the engine look for drivers again (`W.Map.OpenFor`, Net/Discovery.lua), within Wuber's own limits.
+- A click on the orb at the end of a ride leaves the orb up, also when the window was closed during the ride (Kit/Ride.lua).
+- Fares, and what a rider offers when asking, are typed in two boxes, gold and silver (`Canvas:Coins`, Kit/Look.lua), in place of - and +.
+- In a fight the orb is dimmed, no longer nearly black. A window opened in the fight shows a picture of the orb where the game refuses to show the
+  button itself (`StandIn`, Drive/Button.lua).
+- Stuck on "Only riders on Wyft can see you": names that refuse stay in the game's channel list until a logout, and Warmo stopped trying
+  further ones too early. Wyft's channel now waits up to 45 s for ours, so it doesn't take the place ours needed (Net/Wyft.lua); up to four
+  refused names go uncounted while 2 places of the game's limit stay free, not 3 (`LOOSE_FREE`, Net/ChannelSlots.lua); when shut out, the
+  refused names are saved, so the next login starts past them (`keepShut`, Net/Channels.lua); and the box says to log out and back in.
+
 ## 1.0.2 (31 December 2026)
 - A driver's row has a line under the name only if they wrote a note or give a gift. It used to fill in the character's name; that is
   in the row's tooltip now. A note that is only the driver's own name isn't shown either.

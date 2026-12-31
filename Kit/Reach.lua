@@ -145,10 +145,10 @@ local function decide(f)
 		if not live then
 			add("nolive", "check", L["Checking if riders can see you…"], joining)
 		elseif not f.joinedLive then
-			if f.limit then
-				add("limit", "bad", L["You're not on the riders' channel"], W.Lf("Your chat has too many channels. Leave one, and Wuber joins %s by itself.", live))
-			elseif f.shutOut then -- (3.0.0: /join would not help: the game refused every name)
+			if f.shutOut then -- (3.0.0: /join would not help: the game refused every name. Before the limit: leaving a channel doesn't help either)
 				add("refused", "bad", L["You're not on the riders' channel"], L["The game won't let you into Wuber's channels. Log out to the character screen and back in."])
+			elseif f.limit then
+				add("limit", "bad", L["You're not on the riders' channel"], W.Lf("Your chat has too many channels. Leave one, and Wuber joins %s by itself.", live))
 			elseif f.combat then
 				add("fight", "check", L["You're not on the riders' channel yet"], W.Lf("Wuber joins %s when this fight ends.", live))
 			elseif f.pending then
@@ -164,8 +164,9 @@ local function decide(f)
 	-- (Net.Wyft: our own channel fails and Wyft's works: its riders do see us)
 	local last = cands[#cands]
 	if f.wyft and last and (last.key == "rest" or last.key == "limit" or last.key == "refused" or last.key == "notjoined" or last.key == "echo") then
+		-- (shut out or no room: nothing more is tried until the player does something, so their own advice stays)
+		if last.key ~= "refused" and last.key ~= "limit" then last.todo = "Wyft's channel works. Warmo keeps trying the main one." end
 		last.key, last.level, last.line = "wyft", "warn", "Only riders on Wyft can see you"
-		last.todo = "Wyft's channel works. Warmo keeps trying the main one."
 	end
 	-- 13 (2.9.8) others on this server say another realm type than the driver picked: the last one, riders do see the driver (the
 	-- beacon leaves the pick out, Net.Beacons)

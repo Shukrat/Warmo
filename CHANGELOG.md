@@ -1,8 +1,7 @@
-## 1.0.2 (31 December 2026)
+## 1.0.3 (31 December 2026)
 
-- Drivers without a note no longer show their character's name in its place, so the notes people did write stand out. Hover a driver to see the character behind a made-up name.
-- The window has a close button in the corner, with a new minimize button to its left. If you're driving or riding, the orb stays when you close.
-- Right-click the minimap button for a menu: Ride, Drive and Settings. Settings are no longer a button in the window; `/warmo settings` opens them too.
-- While you're driving, you're in the Ride list too, marked "You". Your row appears once your ride has come back from the riders' channel, with a line saying whether riders can see you, and goes away if they can't.
-- Drivers with the same fare and wait are no longer listed by name. Each rider sees them in a different order, so nobody is first for everybody. The "driver online" alerts pick the same way.
-- Minimizing no longer changes the size of the orb. It stays as large as it was in the window; "Orb size when shrunk" in the settings still makes it larger or smaller from there.
+- New, off by default: summons on the maps. A small portal marks every place somebody summons to, on the world map and beside the points on the flight master's map. Point at it for who's there, the wait and the fares, and click it to open that place in Warmo. Pointing at the game's own icon there, like a dungeon entrance or a flight point, shows the same under its tooltip. Turn it on under Settings > Booking. The button in the top left corner of the world map hides the portals and brings them back.
+- Fixed: clicking the orb at the end of a ride made it disappear if the window had been closed. It stays now, and the next click opens the window.
+- Fares are typed in now, gold and silver, instead of - and + in steps of 10 silver. The same goes for what you'd pay when you ask drivers for a ride. Fares can go over 50g.
+- The orb stays in the window during a fight, dimmed, instead of all but disappearing. Opening the window in the middle of a fight shows it too.
+- Fixed: drivers could get stuck on "Only riders on Wyft can see you" when the busier channels were full. Warmo now goes further down the list before it gives up. If it does get stuck, it tells you to log out to the character screen and back in, and starts past the full channels when you do.

@@ -1,7 +1,7 @@
 -- Module: Kit.Ride
 -- Purpose: the Ride tab: who summons where (by place, then by driver), every place there is, asking when nobody is there, booking, and
 --   the ride itself, whose next click is on the orb.
--- API: K.RidePlan, K.RiderPlaces, K.ShowDriver, K.Search, K.rideEnd
+-- API: K.RidePlan, K.RiderPlaces, K.OpenPlaces, K.ShowPlace, K.ShowDriver, K.Search, K.rideEnd
 -- Uses: Kit.Shell
 -- Later: Kit.Reach, Net.Rides, Net.Beacons, Net.DriverList, Net.Favourites, Net.Bounty, Core.Places
 -- Events: Listen RIDE, OWN_ROW; fires -
@@ -195,6 +195,14 @@ function K.ShowDriver(key)
 	end
 	K.Soon()
 end
+-- a place's page (a pin on a map was clicked)
+function K.ShowPlace(place)
+	if not W.RideActive() then K.rideEnd = nil end
+	st.q, st.zone, st.place, st.more = "", nil, place, nil
+	K.Open("Ride")
+end
+-- what the list shows, by place: { { place, list }, ... }
+function K.OpenPlaces() return (groups(drivers())) end
 function K.Search(text)
 	st.q, st.place, st.zone = text or "", nil, nil
 	K.Soon()
@@ -268,7 +276,10 @@ function K.RidePlan()
 		if not e then return nil end
 		p.title = W.Lf("Welcome to %s", W.PlaceLabel(e.dest))
 		p.sub = e.unpaid and L["not paid through Warmo"] or L["have a good one"]
-		if K.view ~= "open" then p.run, p.step = function() K.rideEnd = nil W.Drive.Button.Refresh() K.Soon() end, "end" end
+		if K.view ~= "open" then
+			-- (a window put away with X or Esc: only the ride kept the orb up, and it would vanish under this very click)
+			p.run, p.step = function() K.rideEnd, K.view = nil, "small" W.Drive.Button.Refresh() K.Soon() end, "end"
+		end
 		return p
 	end
 	local who, s = K.Short(r.driver, "driver"), r.state
@@ -487,11 +498,10 @@ local function nobody(c, x, y, w, place, zone)
 		c:Text(x + w - 206, y + 74, 88, K.Money(mine.copper), 12, C.bright, "RIGHT")
 		c:Button(x + w - 112, y + 68, 100, 26, L["Stop asking"], function() B.Cancel() end, { on = true })
 	else
-		c:Button(x + w - 206, y + 68, 24, 26, "-", function() st.offer = math.max(10000, st.offer - 2500) end, { size = 14, key = "less" })
-		c:Text(x + w - 182, y + 74, 44, K.Money(st.offer), 12, C.white, "CENTER")
-		c:Button(x + w - 138, y + 68, 24, 26, "+", function() st.offer = math.min(500000, st.offer + 2500) end, { size = 14, key = "more" })
+		c:Coins("offer", x + w - 118 - K.COINS, y + 69, 24, st.offer, function(copper) st.offer = math.max(W.MIN_PRICE, copper) end)
 		c:Button(x + w - 112, y + 68, 100, 26, L["Ask drivers"], function()
 			if zone and not W.IsWatched(place) then W.ToggleWatch(place) end
+			c:CoinsNow("offer")
 			local ok, why = B.Pin(spot, st.offer)
 			if not ok then K.Toast(why == "ride" and L["You have a ride already."] or L["That did not work."], "warn") end
 		end, { key = "ask", tip = zone and W.Lf("Drivers see it as %s", W.PlaceLabel(spot)) or nil })

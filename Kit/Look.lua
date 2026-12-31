@@ -416,7 +416,7 @@ local function newWell(parent, b)
 	end)
 end
 
--- o: { hint, max, lines, text, change(text), enter(text), size }
+-- o: { hint, max, lines, text, change(text), enter(text), size, number, undo() -> text, tab() }
 function Canvas:Edit(key, x, y, w, h, o)
 	local b = self.boxes[key]
 	log(self, "edit", x, y, w, h, C.white, o.text or "", o.hint or "")
@@ -446,8 +446,18 @@ function Canvas:Edit(key, x, y, w, h, o)
 			end
 			self:ClearFocus()
 		end)
-		b:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+		b:SetScript("OnEscapePressed", function(self)
+			if self.o.undo then self:SetText(self.o.undo()) end
+			self:ClearFocus()
+		end)
+		if o.number then
+			b:SetNumeric(true)
+			b:SetJustifyH("RIGHT")
+			b:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+			b:SetScript("OnTabPressed", function(self) if self.o.tab then self.o.tab() end end)
+		end
 		b:SetScript("OnEditFocusLost", function(self)
+			if self.o.number then self:HighlightText(0, 0) end
 			if self.o.done then W.Safe("typed", self.o.done, self:GetText() or "") end
 			K.Soon()
 		end)
@@ -473,6 +483,60 @@ function Canvas:Edit(key, x, y, w, h, o)
 	seen:Show()
 	b:Show()
 	return b
+end
+
+-- An amount to type: a box for gold and one for silver, K.COINS wide. What is typed counts a second after the last letter, or when both
+-- boxes are left (a click on a button leaves the focus in the box). set(copper, left): left = the boxes were left, so a
+-- sum below the lowest may be raised and said; while still typing, one below 1g is not sent on. dim: a sum nobody set here.
+K.COINS = 100
+function Canvas:Coins(key, x, y, h, copper, set, dim)
+	self.drafts, self.coins = self.drafts or {}, self.coins or {}
+	local drafts, gKey, sKey = self.drafts, key .. "/g", key .. "/s"
+	copper = math.max(0, math.floor((W.Num(copper) or 0) / 100)) * 100
+	local gold, silver = tostring(math.floor(copper / 10000)), tostring(copper % 10000 / 100)
+	local function commit(left)
+		local d = drafts[key]
+		if not d then return end
+		local sum = (tonumber(d.g) or 0) * 10000 + (tonumber(d.s) or 0) * 100
+		if not left and sum < W.MIN_PRICE then return end
+		if left then drafts[key] = nil end
+		-- (both empty: nothing was said, the old one stands)
+		if (d.g ~= "" or d.s ~= "") and sum ~= d.was then
+			d.was = sum
+			W.Safe("coins", set, sum, left)
+		end
+		K.Soon()
+	end
+	self.coins[key] = commit
+	local ink = dim and C.muted or C.white
+	local function box(which, k, other, bx, w, max, text)
+		local b = self:Edit(k, bx, y, w, h, { number = true, max = max, size = 12, text = drafts[key] and drafts[key][which] or text,
+			change = function(t)
+				local d = drafts[key] or { g = gold, s = silver, was = copper, n = 0 }
+				drafts[key] = d
+				d[which], d.n = t, d.n + 1
+				local n = d.n
+				W.After(1, function() if drafts[key] == d and d.n == n then commit(false) end end)
+			end,
+			done = function()
+				W.After(0.05, function()
+					local a, b = self.boxes[gKey], self.boxes[sKey]
+					if not (a and a:HasFocus() or b and b:HasFocus()) then commit(true) end
+				end)
+			end,
+			undo = function() drafts[key] = nil return text end,
+			tab = function() local b = self.boxes[other] if b then b:SetFocus() end end })
+		b:SetTextColor(ink[1], ink[2], ink[3], 1)
+	end
+	box("g", gKey, sKey, x, 44, 4, gold)
+	self:Text(x + 46, y + h / 2 - 6, 10, "g", 12, C.gold)
+	box("s", sKey, gKey, x + 58, 31, 2, silver)
+	self:Text(x + 91, y + h / 2 - 6, 10, "s", 12, C.grey)
+end
+
+-- what stands in the boxes counts now (for a button that uses it)
+function Canvas:CoinsNow(key)
+	if self.coins and self.coins[key] then self.coins[key](true) end
 end
 
 -- a thin gold slider; the words beside it follow the hand, the value counts when it is let go

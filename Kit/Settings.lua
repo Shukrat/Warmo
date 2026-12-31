@@ -146,6 +146,9 @@ local PAGES = {
 			slide("Hide fares above", 1, 20, 1, function() return tonumber(K.DB().hideAbove) or 20 end, function(v) K.DB().hideAbove = v < 20 and v or nil end, function(v) return v >= 20 and L["show all"] or v .. "g" end),
 			mine("Show my favorite drivers first", "favFirst", true), mine("Show drivers whose group is full", "showFull", false), base("Show warlocks who only advertise in chat", "heardSellers"),
 		} },
+		{ name = "On the maps", rows = {
+			mine("Show summons on the maps", "maps", false, "A small portal on every place somebody summons to, on the world map and the flight master's map. Point at it for who and how much, click it to book. A button in the corner of the world map hides them for a while.", function() K.DB().mapsHidden = nil W.Fire("SETTINGS", "maps") end),
+		} },
 		{ name = "Once I have booked", rows = {
 			base("Accept my driver's group invite", "autoAccept"), base("Leave the group after I pay", "autoLeave"),
 			{ kind = "pick", name = "Tip", list = { { 0, "None", 44 }, { 1000, "10s", 40 }, { 2500, "25s", 40 }, { 5000, "50s", 40 } }, get = function() return tonumber(K.DB().tip) or 0 end, set = function(v) K.DB().tip = v end },
@@ -345,9 +348,7 @@ local function placesCard(l, x, y, w)
 		local cost, id = K.FareAt(at), A.Get(at)
 		local set = at == nil or K.Fares()[at] ~= nil
 		l:Text(x + 8, y + 8, 156, at and W.PlaceLabel(at) or L["Everywhere else"], 12, C.white)
-		l:Button(x + 168, y + 4, 22, 22, "-", function() K.SetFare(at, cost - 1000) end, { size = 13, key = "f-" .. tostring(p) })
-		l:Text(x + 190, y + 8, 54, K.Money(cost), 12, set and C.bright or C.muted, "CENTER")
-		l:Button(x + 244, y + 4, 22, 22, "+", function() K.SetFare(at, cost + 1000) end, { size = 13, key = "f+" .. tostring(p) })
+		K.FareBoxes(l, "f", x + 168, y + 4, 22, at, cost, not set)
 		-- a well: drop an item from the bags here, or click it to take the gift out
 		local name = id and (A.Name(id) or "?") or L["Drop an item here"]
 		local b = l:Button(x + 288, y + 4, w - 288 - (id and 92 or 10), 22, "", function()
