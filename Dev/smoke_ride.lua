@@ -89,7 +89,17 @@ w:tradeAccept(d.player or d) w:tradeAccept(r.player or r) w:advance(3)
 print("paid", r.W.ride.state, "| rider:", say(r), "| driver:", say(d))
 for _, x in ipairs(DK.Riders()) do print("row", x.name, x.stage, x.state, x.word) end
 S.dump(d, "drive_paid") S.dump(r, "ride_done")
+-- stars from the rider, a note from the driver
+local function press(c, key)
+	for _, b in ipairs(c.frames) do if b.key == key and b.fn and b:IsVisible() then b.fn() c.W.Kit.Soon() w:advance(1.2) return true end end
+	return false
+end
+check(press(r, "star4"), "the rider can give stars") w:advance(2) S.dump(r, "ride_stars")
+do local avg, n = d.W.Drive.RatingSummary() check(avg == 4 and n == 1, "the driver gets them: " .. tostring(avg) .. " from " .. n) end
+check(not press(r, "star5"), "once a ride")
 DK.Open("Gold") w:advance(1.2) S.dump(d, "gold1")
+d.W.Drive.SetNote(r.W.myName or "Bea Jones", "tips well | always")
+check(DK.Note(r.W.myName) == "tips well always", "a note on a rider is kept: " .. tostring(DK.Note(r.W.myName)))
 for _, b in ipairs(d.frames) do if type(b.key) == "string" and b.key:sub(1, 3) == "who" and b.fn and b:IsVisible() then b.fn() break end end
 w:advance(1.2) S.dump(d, "gold2")
 RK.Open("Gold") w:advance(1.2)

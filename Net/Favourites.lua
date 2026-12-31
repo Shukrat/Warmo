@@ -1,7 +1,7 @@
 -- Module: Net.Favourites
 -- Purpose: Favourites, watched destinations, hidden drivers, "your usual", and the FAV_ONLINE /
 --   WATCH_HIT toasts (sets Net.Beacons.noteOnline).
--- API: W.WatchKey, W.WATCH_ANY, W.WatchFits, W.AnyBellRings, W.IsFav, W.ToggleFav, W.IsWatched, W.AnyWatch, W.ToggleWatch, W.WatchEnded, W.HideDriver,
+-- API: W.WatchKey, W.WATCH_ANY, W.WatchFits, W.AnyBellRings, W.IsFav, W.ToggleFav, W.IsWatched, W.IsWatchedAt, W.AnyWatch, W.ToggleWatch, W.WatchEnded, W.HideDriver,
 --   W.ShowAllDrivers, W.Usual, NETK.{TOAST_GAP, FAV_GAP, WATCH_QUIET, WATCH_TTL}
 -- Internals: db
 -- Uses: Net.Base
@@ -40,7 +40,7 @@ NETK.FAV_GAP = 7200 -- (2.6.0) a favourite online: at most once per driver every
 NETK.WATCH_QUIET = 900 -- (2.6.3) a watched place stays quiet until empty for 15 minutes
 NETK.WATCH_TTL = 86400 -- (2.6.3) a watch ends after 24 hours
 local pendingFav, pendingWatch = {}, {}
-local watchRung, watchEmptyAt, watchEligible, anyFits = {}, {}, {}, {}
+local watchRung, watchEmptyAt, watchEligible, anyFits, zoneFits = {}, {}, {}, {}, {}
 -- (3.0.0) The bell for any driver at all, what "Tell me when a driver opens" means while nobody drives: saved beside the watched places, under
 -- a key that no place has. W.IsWatched, W.ToggleWatch and W.WatchEnded take it like a place.
 local ANY = "*"
@@ -164,10 +164,25 @@ function W.WatchKey(dest)
 	return W.PlaceKey(dest)
 end
 
+-- (Warmo) The key of the zone a destination stands in ("Light's Hope Chapel" -> "eastern plaguelands"), or nil: a bell on a zone
+-- rings for a driver to any place in it. A bell on a place never rings for the rest of its zone.
+local function zoneKey(dest)
+	local p = W.ExactPlace(dest)
+	local zk = p and p.kind ~= "zone" and p.zone and W.PlaceKey(p.zone) or nil
+	return zk ~= W.PlaceKey(dest) and zk or nil
+end
+
+-- Whether a driver there is one the rider asked to be told about: the place is watched, or the zone it stands in.
+function W.IsWatchedAt(dest)
+	if W.IsWatched(dest) then return true end
+	local zk = zoneKey(dest)
+	return zk ~= nil and db().watch[zk] ~= nil and W.IsWatched(zk)
+end
+
 -- Whether the bell under this key rings for this driver: one who goes there; for the bell of any driver one the rider can ride with (not to
 -- the other faction's town, nor to the place they stand in).
 function W.WatchFits(d, wk)
-	if wk ~= ANY then return W.WatchKey(d.dest) == wk end
+	if wk ~= ANY then return W.WatchKey(d.dest) == wk or zoneKey(d.dest) == wk end
 	return W.PlaceUsable(d.dest) ~= false and W.AlreadyAt(d.dest, d) == nil
 end
 
@@ -245,7 +260,7 @@ local function flushToasts()
 				end
 				if #live == 0 then return end
 				table.sort(live, byPrice)
-				if wk == ANY then -- (the toast names one place and counts its drivers: the others are in the list)
+				if W.WatchKey(live[1].dest) ~= wk then -- (any driver, or any in a zone: the toast names one place and counts its drivers: the others are in the list)
 					local place = W.WatchKey(live[1].dest)
 					for n = #live, 2, -1 do if W.WatchKey(live[n].dest) ~= place then table.remove(live, n) end end
 				end
@@ -254,6 +269,8 @@ local function flushToasts()
 				for _, d in ipairs(live) do d1.toastAt["watch:" .. wk .. ":" .. d.key] = t end
 				watchRung[wk], watchRung[ANY] = true, true -- (told of a driver to a watched place: the bell for any driver has rung with it)
 				watchEmptyAt[wk], watchEmptyAt[ANY] = nil, nil
+				local zk = zoneKey(live[1].dest)
+				if zk then watchRung[zk], watchEmptyAt[zk] = true, nil end -- (and so has the zone's)
 				W.Fire("WATCH_HIT", live[1], #live, live)
 			end)
 		end
@@ -274,7 +291,7 @@ local function noteWatch(d, wk, before)
 			watchEmptyAt[wk] = nil
 		end
 	end
-	if before or watchRung[wk] or pendingWatch[d.key] and wk == ANY then return false end
+	if before or watchRung[wk] or pendingWatch[d.key] and wk ~= W.WatchKey(d.dest) then return false end
 	if not hasPendingWatch(wk) and hasOpenAt(wk, d.key) then return false end
 	pendingWatch[d.key] = wk
 	return true
@@ -284,7 +301,7 @@ end
 -- dest and whether it was listed before this beacon (nil: not known).
 BeaconsMod.noteOnline = function(d, was)
 	if d.state ~= "open" then
-		watchEligible[d.key], anyFits[d.key] = nil, nil
+		watchEligible[d.key], anyFits[d.key], zoneFits[d.key] = nil, nil, nil
 		return
 	end
 	local d0 = db()
@@ -300,6 +317,10 @@ BeaconsMod.noteOnline = function(d, was)
 		and W.WatchKey(was.dest) == wk and watchEligible[d.key] == wk
 	if eligible then watchEligible[d.key] = wk else watchEligible[d.key] = nil end
 	if eligible and noteWatch(d, wk, wasEligible) then queued = true end
+	local zk = eligible and zoneKey(d.dest) or nil
+	if zk and not d0.watch[zk] then zk = nil end
+	if zk and noteWatch(d, zk, was and was.listed and was.state == "open" and zoneFits[d.key] == zk) then queued = true end
+	zoneFits[d.key] = zk
 	-- (asked only while that bell is on: whether the rider stands in the driver's place is not free)
 	local fits = eligible and d0.watch[ANY] ~= nil and W.WatchFits(d, ANY) or nil
 	if fits and noteWatch(d, ANY, was and was.listed and was.state == "open" and anyFits[d.key]) then queued = true end
@@ -455,6 +476,8 @@ W.Listen("RIDE", function(r)
 	if r.state ~= "arrived" and r.state ~= "done" then return end
 	local wk = W.WatchKey(r.dest)
 	if wk ~= "" and db().watch[wk] then endWatch(wk) end
+	local zk = zoneKey(r.dest)
+	if zk and db().watch[zk] then endWatch(zk) end
 	if db().watch[ANY] then endWatch(ANY) end -- (the player had a ride)
 end)
 

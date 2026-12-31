@@ -1,7 +1,7 @@
 -- Module: Kit.Drive
 -- Purpose: the Drive tab: the riders with the step each is on and one button that whispers them the right line; the place, the fare and
 --   the gift; going online, pausing and stopping; the walk through a first ride; the page for other classes.
--- API: K.Riders, K.Whisper, K.Bags, K.FareAt, K.SetFare, K.LearnPlan, K.Learn, K.Near
+-- API: K.Note, K.NoteBox, K.Riders, K.Whisper, K.Bags, K.FareAt, K.SetFare, K.LearnPlan, K.Learn, K.Near
 -- Uses: Kit.Shell
 -- Later: Drive.*, Net.*
 -- Events: login, Listen SETTINGS, On TRADE_SHOW; fires -
@@ -40,6 +40,20 @@ function K.Whisper(c, kind)
 	if kind ~= "nudge" and kind ~= "next" then d.MarkSent(c, kind) end
 	d.Changed()
 	return true
+end
+
+---------------------------------------------------------------------------
+-- Your own note on a rider: only you see it, and characters you marked as yours on Crew
+---------------------------------------------------------------------------
+
+function K.Note(name)
+	local e = name and DR().BookEntry(name)
+	local t = e and W.Str(e.note)
+	return t and t ~= "" and (t:gsub("|", "")) or nil
+end
+function K.NoteBox(c, x, y, w, name, key)
+	local function save(t) DR().SetNote(name, t) end
+	return c:Edit("note" .. tostring(key), x, y, w, 24, { hint = L["Your note, only you see it"], text = K.Note(name) or "", max = 120, size = 11, enter = save, done = save })
 end
 
 local STAGE = { L["Asked"], L["Invited"], L["Waiting"], L["Summoned"], L["Trading"], L["Paid"] }
@@ -161,7 +175,7 @@ function K.Near()
 			end
 		end
 	end
-	at[#at + 1] = { name = L["You"], cost = W.Num(W.Char().price) or 0, me = true, about = d.Amenity.Now() and L["Gift"] .. ": " .. (d.Amenity.Name(d.Amenity.Now()) or "") or "" }
+	at[#at + 1] = { name = L["You"], cost = d.EffectivePrice(), me = true, about = d.Amenity.Now() and L["Gift"] .. ": " .. (d.Amenity.Name(d.Amenity.Now()) or "") or "" }
 	local function by(a, b)
 		if a.cost ~= b.cost then return a.cost < b.cost end
 		if (a.me or false) ~= (b.me or false) then return a.me == true end
@@ -213,7 +227,7 @@ K.IconOf = iconOf
 local function advert()
 	local d = DR()
 	local ad = d.NextAd()
-	local plan, why, wait = W.AdvertPlan(d.Dest(), W.Num(W.Char().price), { text = d.AdvertText(), channel = ad and ad.index })
+	local plan, why, wait = W.AdvertPlan(d.Dest(), d.EffectivePrice(), { text = d.AdvertText(), channel = ad and ad.index })
 	return plan, why, wait
 end
 local function postAdvert()
@@ -329,6 +343,15 @@ local function part(f, c, y, bottom)
 		yy = yy + head(l, 0, yy, L["Where you stand now"])
 		yy = yy + line(l, 0, yy, lw, { name = W.PlaceLabel(stand), letter = K.Letter(stand), about = L["follows you by itself"], fare = K.Money(K.FareAt(stand)), on = not typed, fn = typed and function() d.SetDest("") end })
 		if typed then yy = yy + line(l, 0, yy, lw, { name = W.PlaceLabel(mine), letter = K.Letter(mine), about = L["you typed this"], fare = K.Money(K.FareAt(mine)), on = true }) end
+		-- the crew stands at more than one place: each can be put on hold
+		local crewAt = d.IsCaptain() and d.Stations() or {}
+		if #crewAt > 1 then
+			yy = yy + head(l, 0, yy + 4, L["Places your crew covers, click one to turn it on or off"]) + 4
+			for _, o in ipairs(crewAt) do
+				yy = yy + line(l, 0, yy, lw, { name = W.PlaceLabel(o.place), letter = K.Letter(o.place), rim = o.off and C.off or C.lock, about = o.off and L["riders can't book it"] or o.ready and L["ready"] or L["needs more people"],
+					fare = o.off and L["Off"] or L["On"], fn = function() d.SetStation(o.place, o.off == true) end })
+			end
+		end
 		yy = yy + head(l, 0, yy + 4, L["Fares you have set"]) + 4
 		local names = {}
 		for name in pairs(fares()) do if name ~= "*" and name ~= stand then names[#names + 1] = name end end
@@ -416,15 +439,17 @@ local function riderRow(c, x, y, w, r)
 			c:Button(bx, by, bw, 22, e[1], e[2], { size = 11, key = "more" .. e[1] .. tostring(r.key), tip = e[3] and e[1], tipText = e[3] })
 			bx = bx + bw + 5
 		end
-		tall = by + 28 - y
+		K.NoteBox(c, x + 42, by + 27, w - 50, r.c.name, r.key)
+		tall = by + 57 - y
 	end
 	if r.now or open then c:Rect(x, y, w, tall, C.row, 1) end
-	c:Hit(x, y, w - 86, 42, function() st.more = not open and r.key or nil end, { key = "rider" .. tostring(r.key), tip = not open and r.name or nil, tipText = L["Click for more: paid, free ride, next up, block"] })
+	c:Hit(x, y, w - 86, 42, function() st.more = not open and r.key or nil end, { key = "rider" .. tostring(r.key), tip = not open and r.name or nil, tipText = (note and note .. "\n" or "") .. L["Click for more: paid, free ride, next up, your note, block"] })
 	local ink = r.at == 6 and C.grey or r.now and C.bright or C.body
 	c:Slot(x + 6, y + 7, 28, K.Letter(r.name), r.color)
 	local _, _, tw = c:Text(x + 42, y + 7, 0, r.name, 12, r.color)
 	c:Text(x + 48 + tw, y + 8, 60, r.fare, 10, C.muted)
-	c:Text(x + 42, y + 22, w - 42 - 156, r.state, 10, ink)
+	local note = K.Note(r.c.name)
+	c:Text(x + 42, y + 22, w - 42 - 156, note and K.Hex(C.note) .. note .. "|r  " .. r.state or r.state, 10, ink)
 	local px = x + w - 148
 	c:Text(px, y + 8, 60, r.stage, 10, ink)
 	for i = 2, 6 do c:Rect(px + (i - 2) * 12, y + 24, 10, 3, i <= r.at and (r.at == 6 and C.slot or C.gold) or C.pip, 3) end
@@ -496,6 +521,15 @@ local function console(f, c)
 		l:Begin()
 		if raid then y = raidPage(c, l, lw)
 		else
+			if d.WuberHourDue() then
+				l:Box(0, y + 2, lw, 62, C.well, C.edge)
+				l:Text(10, y + 9, lw - 20, d.WuberHourWindow() == "active" and L["It's Wuber Hour, until 17:20 server time"] or L["Wuber Hour starts at 16:20 server time"], 12, C.gold)
+				l:Text(10, y + 25, lw - 20, W.Lf("Drivers who join charge %s at most.", K.Money(W.WUBER_HOUR_PRICE)), 10, C.muted)
+				l:Button(10, y + 38, 84, 22, L["Join today"], function() d.WuberHourJoinToday() end, { size = 11, key = "hourjoin" })
+				l:Button(100, y + 38, 84, 22, L["Every day"], function() d.WuberHourSetAuto(true) end, { size = 11, key = "hourauto" })
+				l:Button(190, y + 38, 84, 22, L["Not today"], function() d.WuberHourSkipToday() end, { size = 11, key = "hourskip" })
+				y = y + 70
+			end
 			for _, r in ipairs(riders) do y = y + riderRow(l, 0, y, lw, r) end
 			-- who left owing: blocked by the settings, or decided here
 			for _, e in ipairs(d.LeftUnpaidList()) do
@@ -510,7 +544,7 @@ local function console(f, c)
 				l:Text(24, 18 + y, lw - 48, open and "Riders in Warmo and Wuber see you. Others hear of you when you advertise." or L["Set the place, the fare and a gift below, then click the orb."], 12, C.grey, "CENTER", true)
 				y = y + 62
 			end
-			if open and not paused and (#riders == 0 or d.AdvertDue()) then
+			if open and not paused and (#riders == 0 or d.AdvertDue() or d.WuberHourAdvertDue()) then
 				local ad = d.NextAd()
 				local wait = W.AdvertWait()
 				l:Button(lw / 2 - 95, y + 6, 190, 28, wait > 0 and W.Lf("Next advert in %d min", math.ceil(wait / 60)) or ad and W.Lf("Advertise in %s", (ad.name:gsub(" ?%-.*$", ""))) or L["Advertise"], postAdvert,
@@ -530,8 +564,8 @@ local function console(f, c)
 		c:Rect(1, y, W1 - 2, 1, C.faint, 2)
 		local _, _, _, lo, hi = K.Near()
 		local gift = d.Amenity.Now()
-		slotButton(c, 10, y + 4, "place", L["Summon to"], W.PlaceLabel(d.Dest()))
-		slotButton(c, 135, y + 4, "fare", L["Fare"], K.Money(W.Char().price), lo and (lo == hi and W.Lf("others %s", K.Money(lo)) or W.Lf("others %s-%s", K.Money(lo), K.Money(hi))) or nil)
+		slotButton(c, 10, y + 4, "place", L["Summon to"], d.MultiStation() and d.StationList() or W.PlaceLabel(d.Dest()))
+		slotButton(c, 135, y + 4, "fare", L["Fare"], K.Money(d.EffectivePrice()), d.WuberHourActive() and L["Wuber Hour"] or lo and (lo == hi and W.Lf("others %s", K.Money(lo)) or W.Lf("others %s-%s", K.Money(lo), K.Money(hi))) or nil)
 		slotButton(c, 260, y + 4, "gift", L["Gift"], gift and d.Amenity.Name(gift) or L["none"])
 	end
 	y = y + 52

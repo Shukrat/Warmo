@@ -4,6 +4,18 @@ Warmo is a modified version of **Wuber 3.0.3** by Anita Lift (https://github.com
 Both are under the GNU General Public License, version 3 only (see `LICENSE`). Warmo is not made or endorsed by Wuber's author.
 It speaks Wuber's network, so everybody on it can see and book each other. Run only one of them.
 
+## 0.2.4 (31 December 2026)
+- Back: alerts on a second account, notes on riders, star ratings, Wuber Hour, a switch per place when the crew covers several,
+  and marking crew members as your own characters (they share notes, blocked riders and the requests they hear).
+- "Guildies ride free" moved to Places and gifts, and riders see "free" on those drivers in the list.
+- Wuber Hour keeps its name, since it belongs to the whole network.
+- New: `Net/Members.lua`. A rider who finds no driver for 20 seconds looks at who is in the network's hidden channel and asks
+  a few of them by whisper, picked at random. It takes the place of a built-in list of drivers. The sending limits are unchanged.
+- The portal is painted like the kits' art, and the ends of its arms go over the ring. New icon to match.
+- Under the shrunk orb the line no longer runs out of room.
+- Ride lists places under their zone. Searching a zone lists every driver in it with the place they summon to. "Tell me" on a
+  zone goes off for any place in it; "Ask" on a zone goes out as its main town, since the network takes no whole zones.
+
 ## 0.2.3 (31 December 2026)
 - The game's own sounds in place of Wuber's sound files.
 

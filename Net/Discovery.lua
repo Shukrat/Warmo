@@ -1762,7 +1762,7 @@ keepAlive = function(t)
 	for _, d in ipairs(due) do
 		if sent >= 2 then break end
 		local matters = looking or founder or (db().favs[d.key] and W.FavHere(d.key))
-			or (W.IsWatched and d.dest and W.IsWatched(d.dest) == true)
+			or (W.IsWatched and d.dest and W.IsWatchedAt(d.dest) == true)
 		local member = false
 		if W.RINGS_ON then member = W.Mod("Net.Rings").ttl(d) ~= nil end -- rings
 		local addr = address(d.addr or d.name)

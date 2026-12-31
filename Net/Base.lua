@@ -976,7 +976,7 @@ local function longGone(key)
 	local at = type(s) == "table" and num(s.at) or nil
 	if not at or clock() - at < NETK.SEEN_STALE then return false end
 	if W.IsFav and W.IsFav(key) then return false end
-	if W.IsWatched and type(s.place) == "string" and W.IsWatched(s.place) == true then return false end
+	if W.IsWatched and type(s.place) == "string" and W.IsWatchedAt(s.place) == true then return false end
 	return not W.DriverUsuallyOn(key, clock())
 end
 

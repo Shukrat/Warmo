@@ -253,7 +253,10 @@ local function drawSmall()
 	-- open and riders can't see you: said here too, in place of the small words
 	local r = driving() and w.look ~= "click" and K.Reach and K.Reach()
 	local wrong = r and r.level == "bad"
-	c:Text(0, y + 18, 200, wrong and r.line or w.sub or "", 11, wrong and C.bad or C.body, "CENTER")
+	-- the shards are on the orb already, and there is no room for them here
+	local sub, tail = w.sub or "", w.shards and " · " .. W.Lf("%s shards", w.shards) or nil
+	if tail and #sub > #tail and sub:sub(-#tail) == tail then sub = sub:sub(1, -#tail - 1) end
+	c:Text(-40, y + 18, 280, wrong and r.line or sub, 11, wrong and C.bad or C.body, "CENTER")
 	c:Button(74, y + 36, 24, 22, nil, function() K.Open() end, { icon = "open", iconSize = 12, tip = L["Open the window"] })
 	if driving() and DR().Role() == "driver" and DR().IsOpen() then
 		local p = DR().IsPaused()
@@ -431,7 +434,7 @@ function K.StrataRank(s) return RANKED[s or ""] or 0 end
 
 local function sound(name) if K.On("sounds") then W.Sound(name) end end
 
-for _, e in ipairs({ "DRIVE", "DRIVE_CREW", "DRIVE_CUT", "DRIVE_STATIONS", "DRIVERS", "RIDE", "SETTINGS", "CLICKERS", "BOUNTY", "DRIVE_STATE", "DRIVE_REMOVED", "FLIGHTS" }) do
+for _, e in ipairs({ "DRIVE", "DRIVE_CREW", "DRIVE_CUT", "DRIVE_STATIONS", "DRIVERS", "RIDE", "SETTINGS", "CLICKERS", "BOUNTY", "DRIVE_STATE", "DRIVE_REMOVED", "FLIGHTS", "WUBER_HOUR_CHANGED", "RATING" }) do
 	W.Listen(e, function() K.Soon() end)
 end
 
