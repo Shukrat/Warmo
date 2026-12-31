@@ -4,3 +4,4 @@
 - Fixed: clicking the orb at the end of a ride made it disappear if the window had been closed. It stays now, and the next click opens the window.
 - Fares are typed in now, gold and silver, instead of - and + in steps of 10 silver. The same goes for what you'd pay when you ask drivers for a ride. Fares can go over 50g.
 - The orb stays in the window during a fight, dimmed, instead of all but disappearing. Opening the window in the middle of a fight shows it too.
+- Fixed: drivers could get stuck on "Only riders on Wyft can see you" when the busier channels were full. Warmo now goes further down the list before it gives up. If it does get stuck, it tells you to log out to the character screen and back in, and starts past the full channels when you do.
