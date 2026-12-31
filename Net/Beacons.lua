@@ -13,12 +13,11 @@
 --   W.CleanRealm, CX.isolated, CX.beacon, CX.found, W.SendBeacon, W.RiderBooked,
 --   W.SetDriving, W.ChannelTestD (Net.Channels' test of a name: her unchanged D there),
 --   W.RealmClaimTag, W.HeardRealmClaim, W.RealmClaims, W.ResetRealmClaims (2.9.0: realm type learned from other players, D field 32, Q field 9),
---   W.GlowTier, W.GlowOf (2.9.0 GLOW UP: a driver's tier as heard),
 --   W.Unchecked, NETK.{REACH_AGAIN,REACH_SETTLE,REACH_SILENT,REACH_SAVED}, Mod.bounced, Mod.reached, Mod.restoreReach (2.9.14: whom my whispers get to),
 --   Mod.list, Mod.waiting, Mod.waitsFor, Mod.takenBack, W.AskingDrivers, NETK.{REACH_GATE,REACH_HOLD,REACH_MOSTLY,REACH_TOLD,REACH_OPEN,REACH_QUEUE} (2.9.15: the one way onto the list), Mod.toldFirst, NETK.REACH_FIRST (2.9.21), Mod.checking (3.0.0), Mod.tooLow (3.0.1),
 --   Mod.answeredClosed, Mod.sayClosed (3.0.3: "closed" as the answer to a request, heard and said), Mod.turnSigns (3.0.3), NETK.PAUSE_GAP,
 --   W.InMyGuild, W.GuildRideWith (2.8.2: "Guild rides on the house", D field 31), NETK.{PRICE_SETTLE,PRICE_SLIP,PRICE_KEEP,RIDER_KEEP,PUSH_MAX,REPLY_QUIET,REPLY_CAP,STAGGER_MAX,BOOKED_FOR,DRIVER_TTL_WHISPER,PRICE_GRACE_WHISPER}
--- Internals: glowRow, otherType, askerBooked, beaconFor, chanFlag, dangerLevel, heardBeacon, heardPing, heardWhisperPing, impl, tickBeacon,
+-- Internals: otherType, askerBooked, beaconFor, chanFlag, dangerLevel, heardBeacon, heardPing, heardWhisperPing, impl, tickBeacon,
 --   tickPass (the passphrase flag to whisper riders riding with us), whisperBeacon; hook slots noteOnline (set by Net.Favourites), noteDirectory (Net.Discovery),
 --   noteWire (our D field 23, the driver's note) and noteHeard (field 23 of a heard D), both set by Net.DriverList; noteFull (set here: the note was left out, D too long),
 --   Mod.Riding, Mod.OwnEcho, Mod.LastSaid, Mod.SpeakOn, Mod.RidesHere, Mod.RidesElsewhere, Mod.HereFor,
@@ -1231,14 +1230,6 @@ function heardBeacon(addr, name, key, f, proto, via, viaComm)
 	-- 2.6.3: field 25 "1" claims the VIG mark; 2.9.6: field 34 "1" says the driver holds the proof (Net.Vig)
 	if W.VigHeard then W.Safe("vig", W.VigHeard, key, f[25], d, f[34]) end
 	if since then d.heard, d.via, d.viaComm = since.heard, since.via, since.viaComm end
-	-- 2.9.0: field 30 = GLOW UP, one character ("1".."9" bars, "X" SUPERNOVA, "0" switched off); absent (an older driver,
-	-- nothing lit) or anything else: nil. The tier is worked out once here, not per repaint.
-	local glow = f[30]
-	local heldTier = (old and old.ver) and (old.glowTier or 0) or nil -- the tier this client held (nil: the first beacon heard)
-	d.glow = type(glow) == "string" and glow:match("^[0-9X]$") or nil
-	d.glowTier = d.glow and (d.glow == "0" and 0 or W.GlowTier(d.glow)) or nil
-	-- when the tier rose against the held one (FX.Nameplates plays the burst on a holder made just after it, e.g. 0 to LIT)
-	if heldTier ~= nil and (d.glowTier or 0) > heldTier then d.glowRoseAt = W.Now() end
 	-- 2.8.2: field 31 "1" = this driver's guild rides on the house (absent, an older driver or off: nil)
 	d.guildHouse = f[31] == "1" or nil
 	-- 2.9.1: field 33 "1" = WUBER HOUR active (absent, an older driver or off: nil; never gated on W.VERSION)
@@ -1646,9 +1637,6 @@ local function normaliseBeacon(b, out)
 	out.onCall = b.onCall == true or nil
 	local ahead = localInt(plain(b.ahead))
 	out.ahead = (out.state == "open" and ahead and ahead >= 1 and ahead <= 2) and ahead or nil
-	-- 2.9.0: GLOW UP's one character (D field 30, Drive.Glow); a provider addon's beacon never carries one
-	local glow = plain(b.glow)
-	out.glow = (not W.provider) and type(glow) == "string" and glow:match("^[0-9X]$") or nil
 	out.guildHouse = plain(b.guildHouse) == true or nil -- (2.8.2) D field 31: "Guild rides on the house"
 	out.wuberHour = plain(b.wuberHour) == true or nil -- (2.9.1) D field 33: WUBER HOUR active
 	-- (3.0.0) the fare: Wuber's own engine has it sane (DR.char: 1g or more; WUBER HOUR's 67s; as a crew member the captain's) and
@@ -1711,11 +1699,8 @@ local function sigWith(b, price, state)
 	sigParts[13] = b.showPass and "s" or ""
 	sigParts[14] = b.onCall and "c" or ""
 	sigParts[15] = b.ahead or ""
-	-- (2.9.0) GLOW UP's TIER, not its bars ("off" when switched off): a tier change is beaconed at once, a new bar inside a
-	-- tier rides on the next ordinary beacon
-	local glow = b.glow
-	sigParts[16] = glow == nil and "" or glow == "0" and "off" or W.GlowTier(glow)
-	-- (2.8.2) GUILD RIDES ON THE HOUSE: its own part, after the GLOW UP tier
+	sigParts[16] = "" -- (was GLOW UP)
+	-- (2.8.2) GUILD RIDES ON THE HOUSE: its own part
 	sigParts[17] = b.guildHouse and "g" or ""
 	-- (2.9.1) WUBER HOUR: its own part, so toggling/crossing 16:20 or 17:20 beacons at once
 	sigParts[18] = b.wuberHour and "wh" or ""
@@ -1924,10 +1909,9 @@ local function beaconArgs(b, to, on)
 	tail[16] = rs and W.RealmClaimTag() or nil -- (nil: no known type, nothing sent; never field 30, which 2.8.2 kept for GLOW UP)
 	local rsCode = rs and RULESET_TO_CODE[rs] or nil
 	if rsCode then tail[13] = rsCode end
-	-- (2.9.0) field 30 (tail[14]) = GLOW UP, one character: "1".."9" bars, "X" SUPERNOVA, "0" switched off; not lit: absent,
-	-- so the D is byte for byte the 2.8.2 one (b.glow from Drive.Net netBeacon, DR.GlowWire)
-	local glow = b.glow
-	if type(glow) == "string" and glow:match("^[0-9X]$") then tail[14] = glow end
+	-- field 30 (tail[14]): Wuber's GLOW UP, which Warmo does not have. Always "0", its word for "switched off", so that no
+	-- rider on Wuber is told that a tip lights this driver up
+	tail[14] = "0"
 	-- (2.8.2) field 31 "1" = this driver's guild rides on the house (no guild name is sent; absent: off). Field 30 (tail[14]) is GLOW UP's (above)
 	if b.guildHouse then tail[15] = "1" end
 	-- (2.9.1) field 33 (tail[17]) "1" = WUBER HOUR active (nil when off so non-WUBER-HOUR beacons stay 32 fields)
@@ -2774,42 +2758,4 @@ Mod.askerBooked = askerBooked
 Mod.beaconFor, Mod.chanFlag, Mod.driverTTL, Mod.heardBeacon, Mod.heardPing, Mod.heardWhisperPing, Mod.impl = beaconFor, chanFlag, driverTTL, heardBeacon, heardPing, heardWhisperPing, impl
 Mod.tickBeacon, Mod.whisperBeacon = tickBeacon, whisperBeacon
 Mod.signature = signature -- (2.6.5, Net.ChannelSlots' bridge: a change goes on WuberNet at once)
--- 2.9.0 GLOW UP: the bars-to-tier sum for both sides (0..4); "X" or 10 = SUPERNOVA
-function W.GlowTier(bars)
-	if bars == "X" then return 4 end
-	bars = tonumber(bars) or 0
-	local tiers = W.GLOW and W.GLOW.TIERS or { 1, 3, 6, 10 }
-	for i = #tiers, 1, -1 do
-		if bars >= tiers[i] then return i end
-	end
-	return 0
-end
-
--- a heard driver's row, or nil (nobody, or hidden by this player)
-local function glowRow(key)
-	local d = W.drivers and W.drivers[key]
-	if type(d) ~= "table" or W.IsHidden(key) then return nil end
-	return d
-end
-
--- W.GlowOf(key) -> tier 0..4, bars (nil when unknown): the own character from DR.GlowInfo, anyone else from
--- W.drivers[key].glow (field 30; nil, "0", hidden or a stale row: 0)
-function W.GlowOf(key)
-	if key == nil then return 0, nil end
-	if key == W.myKey then
-		local DR = W.Drive
-		-- (DR.GlowTierNow makes no table: the over-head sweep asks this every 2 s; Drive.Glow missing: 0)
-		if type(DR) ~= "table" or type(DR.GlowTierNow) ~= "function" then return 0, nil end
-		local tier, bars = DR.GlowTierNow()
-		return tonumber(tier) or 0, bars
-	end
-	local d = glowRow(key)
-	if not d or d.glow == nil or d.glow == "0" then return 0, nil end
-	if not W.VerAtLeast(d.ver, W.GLOW.VER) then return 0, nil end
-	local bars = d.glow == "X" and 10 or tonumber(d.glow)
-	return d.glowTier or W.GlowTier(bars), bars
-end
-
-Mod.glowRow = glowRow -- (Drive.Glow: is this driver known)
-
 Mod.beaconArgs = beaconArgs -- (2.6.5, Net.ChannelSlots: a public D when her cold answers are spent)

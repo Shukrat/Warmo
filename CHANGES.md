@@ -4,6 +4,14 @@ Warmo is a modified version of **Wuber 3.0.3** by Anita Lift (https://github.com
 Both are under the GNU General Public License, version 3 only (see `LICENSE`). Warmo is not made or endorsed by Wuber's author.
 It speaks Wuber's network, so everybody on it can see and book each other. Run only one of them.
 
+## 0.2.6 (31 December 2026)
+- Removed: GLOW UP, the streak of tipped rides (LIT, GLOWING, BLAZING, SUPERNOVA), with its chat lines, medals and saved data.
+  Drivers on Warmo are announced with it switched off (field 30 is always "0"), so riders on Wuber see none either.
+- Removed: the count of days in a row, for riding and for driving.
+- Removed: BALLER MODE, the 5g tip with the gold shades. Warmo neither sends nor shows it. A rider on Wuber who tips that way is a
+  normal tip here. A guildie's free ride now ends when they land, without the 90 seconds it waited for that tip.
+- Removed: all medals (milestones), with what they had saved. Driver ranks (Cabbie, Black Cab...) and rider levels stay.
+
 ## 0.2.5 (31 December 2026)
 - New: `Drive/Portal.lua`. While there is a portal for you to click, clicking the orb or pressing its key clicks the portal.
   You have to face it. It can be turned off under Settings > Crew.
