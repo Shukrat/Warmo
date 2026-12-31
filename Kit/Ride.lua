@@ -377,12 +377,40 @@ local function section(c, x, y, w, title, about, fn)
 	return 30
 end
 
--- a place under its zone's heading
-local function under(c, x, y, w, title, about, fn)
-	local _, _, tw = c:Text(x + 10, y + 6, 0, title, 11, C.body)
-	c:Text(x + tw + 18, y + 7, w - tw - 34, about or "", 10, C.muted)
-	c:Hit(x - 4, y, w + 8, 21, fn, { key = "sub" .. title })
-	return 21
+-- Zones and places fold away with a click on their heading, and stay that way between sessions. Open now ("open") and All places
+-- ("all") each keep their own, so folding the long list hides nobody who is open.
+local function folded(key)
+	local t = K.DB().folded
+	return type(t) == "table" and t[key] == true
+end
+local function fold(key)
+	return function()
+		local db = K.DB()
+		if type(db.folded) ~= "table" then db.folded = {} end
+		db.folded[key] = not db.folded[key] or nil
+		K.Soon()
+	end
+end
+
+-- a zone's heading that folds what is under it; second result: whether it is open
+local function zoneHead(c, x, y, w, zone, about, key)
+	local open, title = not folded(key), W.PlaceLabel(zone)
+	c:Pic(x, y + 11, 10, 10, open and "down" or "right", C.slot)
+	local _, _, tw = c:Text(x + 16, y + 9, 0, title, 12, C.gold)
+	c:Text(x + tw + 24, y + 10, w - tw - 24, about or "", 10, C.muted)
+	c:Rect(x, y + 27, w, 1, C.faint, 2)
+	c:Hit(x - 4, y + 2, w + 8, 25, fold(key), { key = "fold" .. key })
+	return 30, open
+end
+
+-- a place under its zone's heading, folding the same way. Folded, it says how many are there.
+local function under(c, x, y, w, g, about, key)
+	local open, title = not folded(key), W.PlaceLabel(g.place)
+	c:Pic(x + 10, y + 8, 8, 8, open and "down" or "right", C.slot)
+	local _, _, tw = c:Text(x + 24, y + 6, 0, title, 11, C.body)
+	c:Text(x + tw + 32, y + 7, w - tw - 32, open and about or tally(g), 10, C.muted)
+	c:Hit(x - 4, y, w + 8, 21, fold(key), { key = "fold" .. key })
+	return 21, open
 end
 
 local function placeRow(c, x, y, w, p, g)
@@ -513,8 +541,10 @@ local function finding(f, c)
 	local function spots(z)
 		for _, g in ipairs(z.places) do
 			local _, p = zoneOf(g.place)
-			if g.place ~= z.zone then y = y + under(l, 4, y, lw - 4, W.PlaceLabel(g.place), p and p.kind == "dungeon" and L["dungeon"] or "", function() st.place, st.q = g.place, "" end) end
-			rows(g, g.place ~= z.zone and 10 or 0)
+			local h, open = 0, true
+			if g.place ~= z.zone then h, open = under(l, 4, y, lw - 4, g, p and p.kind == "dungeon" and L["dungeon"] or "", "open/" .. z.zone .. "/" .. g.place) end
+			y = y + h
+			if open then rows(g, g.place ~= z.zone and 10 or 0) end
 		end
 	end
 	local function toZone(name) return function() st.zone, st.place, st.q = name, nil, "" end end
@@ -542,7 +572,7 @@ local function finding(f, c)
 			y = y + 4 + nobody(l, 4, y + 4, lw - 6, zones[1], true)
 		else
 			for _, z in ipairs(zones) do
-				y = y + section(l, 4, y, lw - 4, W.PlaceLabel(z), tally(inZone[z]), toZone(z))
+				y = y + section(l, 4, y, lw - 4, W.PlaceLabel(z), tally(inZone[z]), not inZone[z] and toZone(z) or nil)
 				if inZone[z] then flat(inZone[z].list, z) end
 				y = y + 6
 			end
@@ -575,9 +605,9 @@ local function finding(f, c)
 			y = 90
 		end
 		for _, z in ipairs(zs) do
-			local known = z.places[1].place ~= z.zone or zoneOf(z.zone) ~= nil
-			y = y + section(l, 4, y, lw - 4, W.PlaceLabel(z.zone), tally(z), known and toZone(z.zone) or function() st.place = z.zone end)
-			spots(z)
+			local h, open = zoneHead(l, 4, y, lw - 4, z.zone, tally(z), "open/" .. z.zone)
+			y = y + h
+			if open then spots(z) end
 			y = y + 4
 		end
 	else
@@ -595,13 +625,14 @@ local function finding(f, c)
 		end
 		table.sort(order)
 		for _, z in ipairs(order) do
-			y = y + section(l, 4, y, lw - 4, W.PlaceLabel(z), inZone[z] and tally(inZone[z]) or "", toZone(z))
+			local h, open = zoneHead(l, 4, y, lw - 4, z, inZone[z] and tally(inZone[z]) or "", "all/" .. z)
+			y = y + h
 			table.sort(zones[z], function(a, b)
 				local ka, kb = a.kind == "zone" and 1 or 0, b.kind == "zone" and 1 or 0
 				if ka ~= kb then return ka < kb end
 				return a.name < b.name
 			end)
-			for _, p in ipairs(zones[z]) do
+			for _, p in ipairs(open and zones[z] or {}) do
 				-- a zone's own row only when somebody summons "to the zone", or when it is all there is
 				if p.kind ~= "zone" or #zones[z] == 1 or of(p.name) then y = y + placeRow(l, 4, y, lw - 4, p, of(p.name)) end
 			end
