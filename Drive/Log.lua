@@ -2,7 +2,7 @@
 -- Purpose: Earnings log and stats (was Drive_Log.lua).
 -- API: W.Drive, DR.Log, DR.LogRide, DR.LogTeamRide, DR.LogRaid, DR.RaidCount, DR.LogAsk, DR.LogNet,
 --   DR.LogRivals, DR.Rivals, DR.LogTick, DR.ResetStats, DR.RestoreStats, DR.ResetEarnings, DR.Stats, DR.DayStart, DR.LogSince, DR.LogTotals, DR.Hours,
---   DR.BestHours, DR.TryHours, DR.BusySoon, DR.DrivenSoFar, DR.ServerDay, DR.Streak, DR.TonightRides, DR.IsBestNight, DR.EarningsRecords,
+--   DR.BestHours, DR.TryHours, DR.BusySoon, DR.DrivenSoFar, DR.ServerDay, DR.TonightRides, DR.IsBestNight, DR.EarningsRecords,
 --   DR.WDAYS, DR.Heatmap, DR.RideCount, DR.RecentRides, DR.RidersHelped, DR.ShiftCheck, DR.ShiftSummary,
 --   DR.LogReport, DR.LogPrune, DR.SummonAvg (FEAT-01: the usual summon time of the last 20 whole rides; 2.6.0: the
 --   median, so one slow ride does not move it),
@@ -821,7 +821,7 @@ function DR.RestoreStats(removed)
 end
 
 -- (2.9.2) "Reset my earnings" (Settings > Driving): zeroes ONLY money totals while keeping ride counts,
--- streaks, badges, titles, log lines and every other saved field intact. Sends nothing over the network.
+-- badges, titles, log lines and every other saved field intact. Sends nothing over the network.
 function DR.ResetEarnings()
 	local d = W.db and W.db.drive
 	if type(d) == "table" then
@@ -1473,30 +1473,6 @@ function DR.ServerDay(sec)
 	return serverDayNum(sec)
 end
 
--- (2.6.3, 263-D12) Consecutive server days with at least one paid fare (copper > 0).
--- Returns streakDays, hasToday (true when today has a paid fare; false when the streak
--- ended yesterday and one fare today keeps it; 0, false when yesterday was missed).
--- (3.0.2) The days with a paid fare are kept, and only the log's new lines are looked at: this is asked at every line of the log.
-local paid = { rides = {}, team = {} }
-function DR.Streak(atSec)
-	local l = log()
-	if not l then return 0, false end
-	local today = serverDayNum(atSec)
-	DR.MoreGold() -- (first: it may give an older line another answer)
-	local fromR, goneR = readFrom(paid.rides, l.rides)
-	local fromT, goneT = readFrom(paid.team, l.team)
-	if goneR ~= 0 or goneT ~= 0 or paid.redone ~= more.redone then paid.days, paid.redone, fromR, fromT = {}, more.redone, 1, 1 end
-	if fromR <= #l.rides or fromT <= #l.team then
-		local function mark(at, copper) if copper > 0 then paid.days[serverDayNum(at)] = true end end
-		eachRide(l.rides, 0, mark, nil, nil, fromR)
-		eachRide(l.team, 0, mark, nil, nil, fromT)
-	end
-	local hasToday = paid.days[today] == true
-	local d, n = hasToday and today or today - 1, 0
-	while paid.days[d] do n, d = n + 1, d - 1 end
-	return n, hasToday
-end
-
 -- (2.6.3, 263-D12) Paid rides logged on the current server day (this account and crew).
 local tonightCache
 function DR.TonightRides(atSec)
@@ -2076,8 +2052,7 @@ local function medalStats()
 	return out
 end
 
--- (2.9.0) the medal facts, with GLOW UP's highest tier ever (glowTop, 0..4: W.Char().glow.top, kept by Drive.Glow)
--- read fresh on every call (the facts above are cached; the tier is not in the log)
+-- The medal facts
 -- (3.0.0) noRides: without what stands in the rides themselves, up to 10,000 lines read at every payment, once no medal needs them any more
 function DR.MedalStats(noRides)
 	local out
@@ -2087,9 +2062,6 @@ function DR.MedalStats(noRides)
 	else
 		out = medalStats()
 	end
-	local okC, c = pcall(W.Char)
-	local g = okC and type(c) == "table" and c.glow or nil
-	out.glowTop = type(g) == "table" and math.max(0, math.floor(tonumber(g.top) or 0)) or 0
 	local l = log()
 	out.wuberHour = type(l) == "table" and l.wuberHour == true or false
 	return out

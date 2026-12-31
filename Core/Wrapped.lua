@@ -1,6 +1,6 @@
 -- Module: Core.Wrapped
 -- Purpose: Azeroth Wrapped, the monthly recap's numbers (pure): rides, places, time and flights
---   saved, favourite driver, longest hop, new places, streak, tier, and the driver's month.
+--   saved, favourite driver, longest hop, new places, tier, and the driver's month.
 -- API: Core.Wrapped.Month, Core.Wrapped.Range, Core.Wrapped.MonthName, Core.Wrapped.Key,
 --   Core.Wrapped.Week, Core.Wrapped.WeekRange, Core.Wrapped.WeekKey, Core.Wrapped.Due, Core.Wrapped.Months,
 --   Core.Wrapped.MarkSeen, Core.Wrapped.Kept
@@ -17,7 +17,7 @@
 --   WrappedMod.Month(year, month) -> { year, month, key ("2026-10"), name ("October"), rides,
 --     places, topPlace, topDriver, topDriverN, saved (seconds), flightSaved (copper, exact
 --     flight prices only), about (true when any time saved was worked out, not timed), spent, longestHop =
---     { from, to, yards } | nil, newPlaces (list; empty for the oldest month of a full 100-trip list, whose earlier visits are gone), streak (days in a row), tier (0, shown as nothing, when the full 100 kept cannot prove the level at the month's end), capped (the
+--     { from, to, yards } | nil, newPlaces (list; empty for the oldest month of a full 100-trip list, whose earlier visits are gone), tier (0, shown as nothing, when the full 100 kept cannot prove the level at the month's end), capped (the
 --     trip list holds only the last 100 and this month may have more), driver = { rides, gold,
 --     bestHour, helpers, riders } | nil } or nil without saved data. Month boundaries in local time.
 --   (2.6.0, the weekly recap) WrappedMod.Week(at) -> the week holding `at` (Monday 00:00 to the next Monday 00:00,
@@ -81,14 +81,6 @@ local function worldOf(name)
 	local ok2, c, x, y = pcall(W.PlaceWorld, p)
 	if not ok2 or not (num(c) and num(x) and num(y)) then return nil end
 	return c, x, y
-end
-
-local function dayOf(at)
-	if type(W.DayInfo) == "function" then
-		local ok, d = pcall(W.DayInfo, at)
-		if ok and num(d) then return d end
-	end
-	return math.floor(at / 86400)
 end
 
 -- the paid trips in [a, b), oldest first
@@ -195,7 +187,7 @@ function Mod.Month(year, month)
 	local all = type(W.db.rides) == "table" and W.db.rides or {}
 	local list = tripsIn(all, a, b)
 	local out = { year = year, month = month, key = Mod.Key(year, month), name = MONTHS[month], rides = #list,
-		places = 0, saved = 0, flightSaved = 0, spent = 0, about = false, newPlaces = {}, streak = 0, tier = 0 }
+		places = 0, saved = 0, flightSaved = 0, spent = 0, about = false, newPlaces = {}, tier = 0 }
 	-- what was seen before this month (new places)
 	-- with the full 100 kept and no trip kept from before this month, older visits are gone: a place
 	-- cannot be called new (a later month still has earlier kept trips to compare with)
@@ -210,7 +202,6 @@ function Mod.Month(year, month)
 	end
 	local cut = #all >= 100 and not older
 	local placeN, driverN, driverName, seenPlace = {}, {}, {}, {}
-	local lastDay, run = nil, 0
 	local hop
 	for _, t in ipairs(list) do
 		local pk = placeKey(t.dest)
@@ -239,16 +230,6 @@ function Mod.Month(year, month)
 			local yards = math.sqrt((x1 - x2) ^ 2 + (y1 - y2) ^ 2)
 			if yards > 0 and (not hop or yards > hop.yards) then hop = { from = t.fromZone, to = placeName(t.dest), yards = math.floor(yards + 0.5) } end
 		end
-		-- the longest run of days in a row
-		local day = dayOf(num(t.at))
-		if lastDay == day then
-		elseif lastDay and day == lastDay + 1 then
-			run = run + 1
-		else
-			run = 1
-		end
-		lastDay = day
-		if run > out.streak then out.streak = run end
 	end
 	out.longestHop = hop
 	local tp = top(placeN)

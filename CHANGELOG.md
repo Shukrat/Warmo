@@ -2,7 +2,7 @@ First version of Warmo, a modified version of Wuber 3.0.3 by Anita Lift.
 
 - Works on Wuber's network, so everybody on either one can see and book each other. Run only one of them.
 - A normal window in place of the phone: Ride, Drive, Crew and Gold around one orb.
-- No VIG and no founders list.
+- No VIG, no founders list and no tip streaks (GLOW UP).
 - Drivers are listed by zone, then by place. Search for a zone and you see everybody in it, and where each one is.
 - Riders show the step they're on, with one button that whispers them the right line.
 - Every place keeps its own fare, and you can give riders a small gift with their summon.

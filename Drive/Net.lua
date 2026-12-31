@@ -506,7 +506,6 @@ local function netBeacon()
 	out.onCall = call("CrewOnCall") == true or nil -- 2.6.2: D field 24, "Open with my crew on call"
 	out.guildHouse = call("GuildHouseOn") == true or nil -- 2.8.2: D field 31, "Guild rides on the house"
 	out.ahead = (state == "open" and ahead >= 1 and ahead <= (DR.MAX_AHEAD or 2)) and ahead or nil -- 2.7.2: D field 28, riders ahead (1 or 2)
-	out.glow = (type(DR.GlowWire) == "function" and DR.GlowWire()) or nil -- 2.9.0: D field 30, GLOW UP (nil: not sent; Drive.Glow missing after a /reload: nil)
 	out.wuberHour = call("WuberHourActive") == true or nil -- 2.9.1: D field 33, WUBER HOUR active
 	return out
 end
@@ -531,21 +530,13 @@ local function providerBeacon()
 	return b
 end
 
--- (2.9.0) GLOW UP's part of a signature: the TIER ("off" when switched off), never the bars (a new bar inside a tier
--- rides on the next ordinary beacon)
-local function glowSig(g)
-	if g == nil then return "" end
-	if g == "0" then return "off" end
-	return W.GlowTier and tostring(W.GlowTier(g)) or ""
-end
-
 local function signature()
 	local b = netBeaconScratch()
 	if not b then return "off" end
 	local peers = 0
 	for _ in pairs(type(b.only) == "table" and b.only or {}) do peers = peers + 1 end
 	return table.concat({ tostring(b.dest), tostring(b.price), tostring(b.service), b.state, b.team, b.seats, b.queue,
-		tostring(b.summoner), b.only and ("p" .. peers) or "", b.danger or "", b.showPass and "s" or "", b.onCall and "c" or "", glowSig(b.glow), b.wuberHour and "wh" or "" }, "~") -- (2.4) not b.rank: a new count waits for the next regular beacon
+		tostring(b.summoner), b.only and ("p" .. peers) or "", b.danger or "", b.showPass and "s" or "", b.onCall and "c" or "", b.wuberHour and "wh" or "" }, "~") -- (2.4) not b.rank: a new count waits for the next regular beacon
 end
 
 -- What riders are told of this window now ("open", "busy", "paused", "nothing") and why (for the bug report).
@@ -1308,11 +1299,9 @@ end
 W.OnLogin(function()
 	addFilter()
 	DR.NetAttach()
-	-- the place again for riders still in the queue (QUEUE_AGAIN); (2.9.0) and GLOW UP's road clocks (Drive.Glow: one nil
-	-- check while nothing is lit)
+	-- the place again for riders still in the queue (QUEUE_AGAIN)
 	W.Every(5, function()
 		checkQueue()
-		if DR.GlowTick then W.Safe("glow", DR.GlowTick) end
 		if DR.CheckWuberHourNudge then W.Safe("wuberHour", DR.CheckWuberHourNudge) end
 		checkHour()
 		checkBeacon()

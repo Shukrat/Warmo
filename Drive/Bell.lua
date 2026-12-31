@@ -2,14 +2,14 @@
 -- Purpose: The alert character (was Drive_Bell.lua).
 -- API: W.Drive, DR.bell, DR.BellCanSend, DR.BellActive, DR.BellHello, DR.Ring, DR.BellAlert,
 --   DR.BellDismiss, DR.BellClear, DR.BellSet, DR.BellTest, DR.BellForget,
---   DR.AlertWindow, DR.SetAlertWindow, DR.ALERT_POPUP (2.9.9), DR.GlowBellLine (2.9.0 GLOW UP: quiet chat lines, never rung)
+--   DR.AlertWindow, DR.SetAlertWindow, DR.ALERT_POPUP (2.9.9)
 -- Saved: WarmoDB.drive.bell = { name, team, lead, service, count, mine (2.9.9: the windows the player calls theirs),
 --   old (2.9.9: the team a version up to 2.9.8 saved, not asked about yet) }
 -- Internals: (none)
 -- Uses: (none)
 -- Later: UI.Kit (UI.WhenMayOpen at run time), Net.Beacons (W.HiddenByMe at run time)
 -- Events: listens On CHAT_MSG_WHISPER, Listen DRIVE_STATE, Listen DRIVE_PAID, Listen DRIVE_ALERT,
---   Listen DRIVE, Listen BLOCKED, Listen DRIVE_CREW, On CHAT_MSG_SYSTEM, On CHAT_MSG_ADDON, login, Listen DRIVE_GLOW;
+--   Listen DRIVE, Listen BLOCKED, Listen DRIVE_CREW, On CHAT_MSG_SYSTEM, On CHAT_MSG_ADDON, login;
 --   fires SETTINGS
 -- Standalone: no
 -- Test: tests/v2961/alert_character_test.lua, tests/v2961/alert_question_test.lua
@@ -410,31 +410,6 @@ end)
 W.Listen("DRIVE_BALLER", function(name, tip, c, line)
 	if locked() then return end
 	safe(function() DR.Ring(me() .. ": " .. (W.Str(line) or W.Lf("%s went BALLER: +5g", tostring(name)))) end)
-end)
-
--- (2.9.0) GLOW UP: a quiet line on this window's chat for what the moment (FX.OnGlow's kicker and toast) does not say:
--- a tipped ride that keeps the tier (the progress line), a SUPERNOVA burn-out (bars never fade below it). No toast, no
--- sound, no warning colour, and never rung to the alert character (its banner plays the alert sound). Nothing while
--- "Show my GLOW UP" is off. DR.GlowBellLine(tier, wasTier, why) -> the line or nil (a tier-up is the moment's).
-function DR.GlowBellLine(tier, wasTier, why)
-	if type(W.db) ~= "table" or W.db.glowMine == false then return nil end
-	tier, wasTier = tonumber(tier) or 0, tonumber(wasTier) or 0
-	if why == "tip" or why == "baller" then
-		if tier ~= wasTier or tier < 1 or type(DR.GlowInfo) ~= "function" then return nil end
-		local info = call(DR.GlowInfo)
-		return type(info) == "table" and type(DR.GlowProgress) == "function" and W.Str((call(DR.GlowProgress, info))) or nil
-	elseif why == "burnout" then
-		local G = W.GLOW
-		return W.Lf("SUPERNOVA burned out. You're BLAZING: %d more tipped rides to light it again.", G.TIERS[4] - G.NOVA_BACK)
-	end
-	return nil
-end
-W.Listen("DRIVE_GLOW", function(tier, wasTier, why)
-	if type(W.db) ~= "table" or W.db.glowMine == false then return end
-	safe(function()
-		local line = DR.GlowBellLine(tier, wasTier, why)
-		if line then W.Print(line) end
-	end)
 end)
 
 W.Listen("DRIVE_ALERT", function(text, kind)

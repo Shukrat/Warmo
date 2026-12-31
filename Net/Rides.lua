@@ -7,9 +7,9 @@
 --   CX.autoEnd, CX.driverHeard, W.CheckRide, W.GroupKeys, W.AutoLeave, W.tradeOpen, W.FareSteps, W.PayFare,
 --   W.RideTrader, W.TradePartnerOK, W.OutsideRideGroup, W.SummonerMapOK, W.FareLeft, W.THANK_GAP, W.THANK_PER_HOUR, W.BALLER_TIP_WINDOW,
 --   W.ValidateThankText, W.ThankDriver, W.Booking, W.Booking.ON, W.Booking.Plan, W.Booking.Start,
---   W.Booking.Cancel, W.Booking.State, W.LetDown (2.9.6), W.SeenWaiting (2.9.11), W.RidePlace (3.0.0), W.GlowForecast, W.GlowDriverRow, W.GlowForecastFor (2.9.0 GLOW UP)
+--   W.Booking.Cancel, W.Booking.State, W.LetDown (2.9.6), W.SeenWaiting (2.9.11), W.RidePlace (3.0.0)
 -- Internals: heardAccept, heardDecline, heardQueue, heardStage, restoreRide, requestArgs, noteLetDown, weighRide, moreToAsk,
---   rideWent, Mod.lookRow, Mod.SEEN (2.9.11), Mod.rideGlow (2.9.0: r.glow when the tip counts),
+--   rideWent, Mod.lookRow, Mod.SEEN (2.9.11),
 --   Mod.trade, Mod.lookAtTrade, Mod.othersTrade, Mod.othersGold (3.0.0: whose window the open trade is),
 --   goesOn, leaveSoon, leaveLook, Mod.leaveCancelled, Mod.cancelled, Mod.leaving (3.0.0: a cancelled ride: said again, and out of the group),
 --   Mod.backAgain (3.0.0: a ride taken up again after a login), Mod.driverOnline, decline (the one place where Wuber turns an invite down)
@@ -17,13 +17,13 @@
 --   the player nor by Wuber); r.inviteOver (3.0.0, saved: the ride's own invite was answered or taken back, or somebody else's came after it)
 -- Uses: Net.Base, Net.Community, Net.Transport
 -- Later: Net.Bounty (W.Bounty.Mine/Cancel),
---   Drive.Queue (DR.Classify), Net.Beacons (W.GlowTier), FX.Moments (FX.OnGlow, at run time)
+--   Drive.Queue (DR.Classify)
 -- Events: listens On CHAT_MSG_SYSTEM, On PARTY_INVITE_REQUEST, On GROUP_ROSTER_UPDATE, On
 --   CONFIRM_SUMMON, On CANCEL_SUMMON, On GROUP_LEFT, On GROUP_JOINED, On ZONE_CHANGED_NEW_AREA, On PLAYER_REGEN_ENABLED,
 --   On PLAYER_ENTERING_WORLD, On ZONE_CHANGED, On ZONE_CHANGED_INDOORS, On TRADE_SHOW, On
 --   TRADE_CLOSED, On TRADE_REQUEST_CANCEL, On TRADE_SHOW, On TRADE_ACCEPT_UPDATE, On
 --   UI_INFO_MESSAGE, On UI_ERROR_MESSAGE, On TRADE_CLOSED, On PLAYER_TRADE_MONEY, On PLAYER_MONEY; fires
---   DRIVERS, RIDE, RIDE_GLOW, RIDE_GOLD (r, copper, to whom: gold of a trade counts for this ride now), TRADE_STRANGER; listens RIDE (who may take the fare can change under an open trade)
+--   DRIVERS, RIDE, RIDE_GOLD (r, copper, to whom: gold of a trade counts for this ride now), TRADE_STRANGER; listens RIDE (who may take the fare can change under an open trade)
 -- Standalone: no
 -- Test: tests/net/rides_test.lua
 -- From: Net.lua 2132-2942 (Wuber 2.2.1)
@@ -77,7 +77,7 @@ local SAVED = { "id", "driver", "addr", "driverKey", "service", "dest", "price",
 	"origGroup", "mates", "mateGap", "wasGrouped", "waitingOut", "autoAccepted", "payClicked", "noAddon",
 	"startedAt", "arrivedAt", "arrivedZone", "driverMap", "driverX", "driverY", "wasFar", "unpaid", "removed", "endedBy", "flightCost", "flightExact", "paidSoFar",
 	"payee", "payto", "summoner", "summonedBy", "crew", "gifted", "finishing", "summonFailed", "crewRide",
-	"paidAt", "endedAt", "showPass", "arrivalSent", "thankSent", "moneyBefore", "tradeComplete", "tradeCompleteAt", "baller", "glow", "guildRide", "ballerPaid", "ballerTipUntil", "wuberHour", "refused", "outOf", "handed", "fareToCome", "inviteOver" } -- (round 9: showPass; 2.4: arrivalSent; 2.6.2: thankSent; 2.8.1: baller; 2.8.2: the BALLER tip window; 2.9.0: glow; 2.9.1: wuberHour)
+	"paidAt", "endedAt", "showPass", "arrivalSent", "thankSent", "moneyBefore", "tradeComplete", "tradeCompleteAt", "baller", "guildRide", "ballerPaid", "ballerTipUntil", "wuberHour", "refused", "outOf", "handed", "fareToCome", "inviteOver" } -- (round 9: showPass; 2.4: arrivalSent; 2.6.2: thankSent; 2.8.1: baller; 2.8.2: the BALLER tip window; 2.9.0: glow; 2.9.1: wuberHour)
 
 -- Keeps the ride in W.db.ride (picked up again after a /reload).
 local function persist(r)
@@ -2596,63 +2596,6 @@ W.On("TRADE_ACCEPT_UPDATE", function(mine, theirs)
 	end
 end)
 
--- 2.9.0 GLOW UP, the rider's side. W.GlowForecast(bars, fare, tip) -> nil when the tip does not count (under W.GLOW.MIN_PCT
--- of the fare, rounded up to a copper, and at least 1 copper), else the driver's tier after it, up (true: a higher tier
--- than before) and baller (true: the tip is W.BALLER_TIP or more). The sums of Drive.Glow (brief section 2) on the bars
--- last heard ("1".."9", "X" or 10 = SUPERNOVA, where a counted ride keeps the tier). A forecast: nothing is sent.
-function W.GlowForecast(bars, fare, tip, ballerTip)
-	local G = W.GLOW
-	fare, tip = tonumber(fare) or 0, tonumber(tip) or 0
-	if type(G) ~= "table" or fare <= 0 then return nil end
-	if tip < math.max(1, math.ceil(fare * G.MIN_PCT / 100 - 1e-9)) then return nil end
-	if bars == "X" then bars = G.MAX else bars = math.max(0, math.min(G.MAX, math.floor(tonumber(bars) or 0))) end
-	local was = W.GlowTier(bars)
-	local need = tonumber(ballerTip) or W.BALLER_TIP or 50000
-	local baller = tip >= need
-	local after = bars
-	if bars < G.MAX then
-		after = bars + (baller and G.BALLER_BARS or 1)
-		-- a BALLER tip always lifts at least one whole tier
-		if baller and G.TIERS[was + 1] and after < G.TIERS[was + 1] then after = G.TIERS[was + 1] end
-		after = math.min(G.MAX, after)
-	end
-	local tier = W.GlowTier(after)
-	return tier, (tier > was) or nil, baller or nil
-end
-
--- W.GlowDriverRow(key) -> the heard row of a driver whose GLOW UP riders see (Wuber W.GLOW.VER or newer, not switched
--- off), else nil: an older driver, field 30 "0" or a row never heard, and every glow piece on the rider's screens is absent.
-function W.GlowDriverRow(key)
-	local d = key and type(W.drivers) == "table" and W.drivers[key] or nil
-	if type(d) ~= "table" or type(W.GLOW) ~= "table" or d.glow == "0" then return nil end
-	if not W.VerAtLeast(d.ver, W.GLOW.VER) then return nil end
-	return d
-end
-
--- W.GlowForecastFor(key, fare, tip, ballerTip): W.GlowForecast on that driver's bars last heard (nil for a driver with no glow)
-function W.GlowForecastFor(key, fare, tip, ballerTip)
-	local d = W.GlowDriverRow(key)
-	if not d then return nil end
-	return W.GlowForecast(d.glow, fare, tip, ballerTip)
-end
-
--- (2.9.0) the ride is paid in full: when its tip counts, r.glow = { tier, up, baller } (saved with the ride, so the Done
--- row outlives a /reload), RIDE_GLOW once, and the moment (FX.OnGlow, Moments; looked up at run time). A ride whose tip
--- does not count changes nothing and nothing is said.
-function Mod.rideGlow(r, fare)
-	if r.glow or r.crewRide then return end
-	local key = str(r.driverKey) or (str(r.driver) and W.Key(r.driver))
-	if not key or key == myKey() then return end
-	local tier, up, baller = W.GlowForecastFor(key, fare, (num(r.paidSoFar) or 0) - fare, W.BallerTipFor(r))
-	if not tier or tier < 1 then return end
-	r.glow = { tier = tier, up = up, baller = baller }
-	W.Fire("RIDE_GLOW", r)
-	local FX = W.FX
-	if type(FX) == "table" and type(FX.OnGlow) == "function" then
-		W.Safe("glow moment", FX.OnGlow, { side = "rider", tier = tier, up = up, baller = baller }, W.ShowName(str(r.driver) or "?", "driver"))
-	end
-end
-
 -- The gold of a trade is in, or gone: the purse it saw is forgotten.
 local function goldDone(r, m)
 	local nextOurs = r.nextTrade == "ours"
@@ -2719,7 +2662,6 @@ local function countPaid(r)
 				openTipWindow(r)
 			end
 		end
-		W.Safe("glow forecast", Mod.rideGlow, r, fare) -- (2.9.0) GLOW UP: before the ride is saved below
 		if late then
 			r.unpaid = nil
 			W.CountLateTrip(tripOf(r))

@@ -266,7 +266,7 @@ local function completed(t)
 	return t.complete == true or t.closedBoth == true
 end
 
--- (3.0.0) DR.FareTold(): a toast with this payment in it stands on the screen (UI.Driver.Mini's, or GLOW UP's in FX.Moments), so the chat
+-- (3.0.0) DR.FareTold(): a toast with this payment in it stands on the screen (UI.Driver.Mini's), so the chat
 -- needs no line of its own. A toast that could not come (a cinematic, "Click the summoning portal" in its place) says nothing here: the
 -- line is printed then.
 local fareTold = false

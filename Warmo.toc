@@ -3,7 +3,7 @@
 ## Notes: Book a summon, or give one: see which warlocks are open, where and for how much. Works together with Wuber.
 ## Author: Shuklock (Wuber by Anita Lift)
 ## X-License: GPL-3.0-only
-## Version: 0.2.5
+## Version: 0.2.6
 ## X-Curse-Project-ID: 1922656
 ## X-Wuber-Version: 3.0.3
 ## IconTexture: Interface\AddOns\Warmo\Media\icon
@@ -109,7 +109,7 @@ Drive\Danger.lua
 Drive\Kitchen.lua
 Drive\Cut.lua
 Drive\Rank.lua
-Drive\Glow.lua
+Drive\Baller.lua
 Drive\Book.lua
 Drive\Mail.lua
 Drive\Trust.lua

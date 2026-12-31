@@ -20,8 +20,8 @@ local Mod = W.Module("Core.Stats", {})
 -- W.db.rides keeps the last 100 trips; W.db.totals keeps lifetime counts so levels and
 -- milestones survive the cap:
 --   { rides, spent, saved, savedValue, places = { [placeKey] = true }, placeCount,
---     drivers = { [driverKey] = { name, n } }, firstAt, lastAt, lastDay, streak,
---     nightOwl, weekend, satDay, bestStreak (2.6.0: the longest run of days in a row) }
+--     drivers = { [driverKey] = { name, n } }, firstAt, lastAt,
+--     nightOwl, weekend, satDay }
 -- W.db.clicker = { all = every portal click made }: a missing table reads as 0 clicks; saved data of 2.6.0 without `all` starts at its `n`.
 
 -- A local calendar day number, the hour and the weekday (1 Sunday .. 7 Saturday) of a
@@ -96,17 +96,6 @@ local function countTrip(t, trip)
 		if hour and hour < 5 then t.nightOwl = true end
 		if wday == 7 then t.satDay = day end
 		if wday == 1 and t.satDay == day - 1 then t.weekend = true end
-		if t.lastDay == day then
-			-- same day: the streak stands
-		elseif t.lastDay == day - 1 then
-			t.streak = (t.streak or 0) + 1
-			t.lastDay = day
-		elseif not t.lastDay or day > t.lastDay then
-			t.streak = 1
-			t.lastDay = day
-		end
-		-- (2.6.0) the longest run so far, for the streak milestones (the current one may have ended)
-		if (t.streak or 0) > (t.bestStreak or 0) then t.bestStreak = t.streak end
 	end
 	if trip.wuberHour then t.wuberHour = true end
 end
@@ -134,20 +123,6 @@ local function familiesOf(t)
 	end
 	famMemo.places, famMemo.count, famMemo.fams = t.places, t.placeCount, fams
 	return fams
-end
-
--- The longest run of days in a row the saved trips show (the last 100), for totals saved before 2.6.0 kept no
--- bestStreak. Worked out again only when the trip list changes.
-local runMemo = { n = -1, last = nil, best = 0 }
-local function bestFromTrips()
-	local list = W.db and W.db.rides
-	if type(list) ~= "table" then return 0 end
-	local lastTrip = list[#list]
-	if runMemo.n == #list and runMemo.last == lastTrip then return runMemo.best end
-	local scratch = { rides = 0, spent = 0, saved = 0, savedValue = 0, places = {}, placeCount = 0, drivers = {} }
-	for _, trip in ipairs(list) do pcall(countTrip, scratch, trip) end
-	runMemo.n, runMemo.last, runMemo.best = #list, lastTrip, scratch.bestStreak or 0
-	return runMemo.best
 end
 
 -- Builds W.db.totals again from the saved trips (first load after the update).
@@ -183,8 +158,6 @@ end
 function W.AddTrip(trip)
 	local list = (W.db or W.InitDB()).rides
 	local t = totals() -- built (from the trips so far) before this one is added: counted once
-	-- totals saved before 2.6.0 kept no bestStreak: take it from the saved trips first, or this trip's streak replaces it
-	if t.bestStreak == nil then t.bestStreak = math.max(tonumber(t.streak) or 0, bestFromTrips()) end
 	trip.ruleset = trip.ruleset or W.Ruleset() -- whose drivers it may suggest later (W.SeenHere); stats count all
 	if not trip.ruleset then trip.heardOn = W.ServerId() end
 	list[#list + 1] = trip
@@ -196,39 +169,29 @@ end
 function W.CountLateTrip(trip)
 	if type(trip) ~= "table" or not trip.unpaid then return false end
 	local t = totals() -- (built, if need be, while this trip still counts for nothing)
-	if t.bestStreak == nil then t.bestStreak = math.max(tonumber(t.streak) or 0, bestFromTrips()) end -- (as W.AddTrip)
-	trip.unpaid, runMemo.n = nil, -1
+	trip.unpaid = nil
 	countTrip(t, trip)
 	return true
 end
 
 -- The rider's stats: { rides, places (distinct destinations), spent (copper), saved
 -- (seconds), savedValue (copper), favouriteDriver (name), favouriteKey, favouriteCount,
--- firstAt, lastAt, streakDays (days in a row with a ride, up to today or yesterday),
--- nightOwl, weekend (booleans) }.
+-- firstAt, lastAt, nightOwl, weekend (booleans) }.
 function W.Stats()
 	local t = totals()
 	local favKey, fav
 	for k, e in pairs(t.drivers) do
 		if not fav or e.n > fav.n or (e.n == fav.n and tostring(k) < tostring(favKey)) then favKey, fav = k, e end
 	end
-	local streak = 0
-	if t.lastDay and type(time) == "function" then
-		local ok, nowT = pcall(time)
-		local today = ok and dayInfo(nowT)
-		if today and today - t.lastDay <= 1 then streak = t.streak or 0 end
-	end
-	local best = math.max(tonumber(t.bestStreak) or 0, tonumber(t.streak) or 0)
-	if not t.bestStreak then best = math.max(best, bestFromTrips()) end
 	local fams = familiesOf(t)
 	return {
 		rides = t.rides, places = t.placeCount, spent = t.spent, saved = t.saved,
 		savedValue = t.savedValue, favouriteDriver = fav and fav.name or nil, favouriteKey = favKey,
 		favouriteCount = fav and fav.n or 0, firstAt = t.firstAt, lastAt = t.lastAt,
-		streakDays = streak, nightOwl = t.nightOwl == true, weekend = t.weekend == true,
+		nightOwl = t.nightOwl == true, weekend = t.weekend == true,
 		flightSaved = t.flightSaved or 0, flightRides = t.flightRides or 0, flightAbout = false,
-		-- (2.6.0) the longest run of days in a row, the place families ridden to, portal clicks
-		bestStreak = best, city = fams.city == true, town = fams.town == true, dungeon = fams.dungeon == true,
+		-- (2.6.0) the place families ridden to, portal clicks
+		city = fams.city == true, town = fams.town == true, dungeon = fams.dungeon == true,
 		clicks = W.ClickTotal(),
 		wuberHour = t.wuberHour == true,
 	}
@@ -423,10 +386,8 @@ local MEDALS = W.LWords(function() return {
 	M("loyal", W.L["Loyal"], W.L["Take 5 rides with the same driver."], "ms_heart", function(s) return s.favouriteCount >= 5 end, "extras"),
 	M("nightowl", W.L["Night Owl"], W.L["Take a ride between midnight and 5 am."], "ms_moon", function(s) return s.nightOwl end, "extras"),
 	M("weekend", W.L["Weekend Warrior"], W.L["Ride on a Saturday and the Sunday after it."], "ms_calendar", function(s) return s.weekend end, "extras"),
-	-- (2.6.0) ride streaks (local days, the longest run so far), the first ride to each family of place, and portal
+	-- (2.6.0) the first ride to each family of place, and portal
 	-- clicks (W.AddClick; 3.0.0: every one of them counts)
-	M("streak3", W.L["Three in a Row"], W.L["Ride on 3 days in a row."], "ms_flame", function(s) return (s.bestStreak or 0) >= 3 end, "extras"),
-	M("streak7", W.L["Week Streak"], W.L["Ride on 7 days in a row."], "ms_flame", function(s) return (s.bestStreak or 0) >= 7 end, "extras"),
 	M("city", W.L["First City"], W.L["Take your first ride to a capital city."], "ms_pin", function(s) return s.city == true end, "places"),
 	M("town", W.L["First Town"], W.L["Take your first ride to a town."], "ms_pin", function(s) return s.town == true end, "places"),
 	M("dungeon", W.L["First Dungeon"], W.L["Take your first ride to a dungeon or raid."], "ms_pin", function(s) return s.dungeon == true end, "places"),
@@ -443,9 +404,6 @@ local MEDALS = W.LWords(function() return {
 	M("farpost", W.L["Far Post"], W.L["Complete a paid summon outside the capital cities."], "ms_pin", function(s) return s.drive and s.drive.farPost end, "driving"),
 	M("pathfinder", W.L["Pathfinder"], W.L["Complete paid summons at 5 different places."], "ride", function(s) return s.drive and s.drive.places >= 5 end, "driving"),
 	M("rushhour", W.L["Rush Hour"], W.L["Complete 3 paid summons within 20 minutes."], "ms_clock", function(s) return s.drive and s.drive.rushHour end, "driving"),
-	-- (2.9.0) GLOW UP (Drive.Glow): the first time a rider's tip lit this character, and the first SUPERNOVA
-	M("firstlight", W.L["First Light"], W.L["Have a rider's tip light you up."], "ms_flame", function(s) return s.drive and (s.drive.glowTop or 0) >= 1 end, "driving"), -- the shelf draws it as a row that wraps (Shelf.lua T.ParaFit)
-	M("supernova", W.L["Supernova"], W.L["Reach SUPERNOVA."], "trophy", function(s) return s.drive and (s.drive.glowTop or 0) >= #W.GLOW.TIERS end, "driving"), -- the shelf draws it as a row that wraps (Shelf.lua T.ParaFit)
 	-- (2.9.1) WUBER HOUR: driving & riding medals
 	M("wuberhour_rider", W.L["WUBER HOUR Rider"], W.L["Take a ride during WUBER HOUR."], "ms_wuberhour_ride", function(s) return s.wuberHour == true end, "extras"), -- the shelf draws it as a row that wraps (Shelf.lua T.ParaFit)
 	M("wuberhour_driver", W.L["WUBER HOUR Driver"], W.L["Complete a summon during WUBER HOUR while opted in."], "ms_wuberhour_drive", function(s) return s.drive and s.drive.wuberHour == true end, "driving"), -- the shelf draws it as a row that wraps (Shelf.lua T.ParaFit)
@@ -478,7 +436,7 @@ end
 
 -- (3.0.0) What the driving medals ask (Drive.Log, DR.MedalStats). The rides of the log are read only while one of the medals that ask them is
 -- still to be earned: it is up to 10,000 lines, at every payment.
-local NOT_IN_RIDES = { fivestars = true, firstlight = true, supernova = true, wuberhour_driver = true }
+local NOT_IN_RIDES = { fivestars = true, wuberhour_driver = true }
 local function driveFacts(db)
 	local DR = W.Drive
 	if not W.loggedIn or type(DR) ~= "table" or type(DR.MedalStats) ~= "function" then return nil end
@@ -507,15 +465,6 @@ function W.CheckMilestones(silent)
 				end
 			end
 		end
-	end
-	-- (2.9.0) the GLOW UP medals the same way: what this character had reached before is marked without a pop-up (only
-	-- these two rows: every other medal keeps its moment)
-	if not silent and W.loggedIn and db.glowMedalsFor ~= W.GLOW.VER and type(W.Drive) == "table" and type(W.Drive.MedalStats) == "function" then
-		db.glowMedalsFor = W.GLOW.VER
-		local okM, dm = pcall(W.Drive.MedalStats)
-		local top = okM and type(dm) == "table" and tonumber(dm.glowTop) or 0
-		if top >= 1 and not db.milestones.firstlight then db.milestones.firstlight = 0 end
-		if top >= #W.GLOW.TIERS and not db.milestones.supernova then db.milestones.supernova = 0 end
 	end
 	local s = W.Stats()
 	s.drive = driveFacts(db)

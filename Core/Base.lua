@@ -892,8 +892,6 @@ W.DEFAULTS = {
 	plates = true,          -- crowns and badges over heads (nameplates)
 	ballerShades = true,    -- "Show my BALLER shades": the Gold Aviator Shades over your own head (and sent to others)
 	ballerOthers = true,    -- (2.8.2) "Show shades on other players"
-	glowMine = true,        -- (2.9.0) "Show my GLOW UP": off = tier 0 everywhere for this account (Drive.Glow keeps counting)
-	glowOthers = true,      -- (2.9.0) "Show GLOW UP on other players": the lights over other drivers' heads
 	xmasHat = true,         -- (2.9.0) "Christmas hat": Santa hat over Wuber players' heads on 24 & 25 Dec
 	timeValue = 100000,     -- "My time is worth": copper per hour (10g/h; slider 1g..100g)
 	bookMaxGold = 10,       -- "Most I'll pay for a one-click ride": gold (1g..20g, default 10g)
@@ -1095,31 +1093,6 @@ function W.XmasHatOn()
 	return xmasPreview == true or W.IsXmasDay()
 end
 
--- 2.9.0 GLOW UP: riders' tips light up their driver (Drive.Glow counts; Net.Beacons sends field 30; FX.Nameplates draws).
--- One table (Base.lua is near the locals limit). Every number players read comes from here.
-W.GLOW = {
-	MIN_PCT = 10,          -- a ride counts when its tip is at least this share of the fare (rounded up to a copper), and >= 1 copper
-	TIERS = { 1, 3, 6, 10 }, -- bars for LIT, GLOWING, BLAZING, SUPERNOVA
-	NAMES = { "LIT", "GLOWING", "BLAZING", "SUPERNOVA" }, -- kept in English in every language, as BALLER MODE
-	MAX = 10,              -- bars never go over this
-	BALLER_BARS = 3,       -- bars for one ride whose tip is W.BALLER_TIP or more (and at least one whole tier)
-	-- (bars never fade below SUPERNOVA: LIT, GLOWING and BLAZING are kept, on the road or parked, until SUPERNOVA)
-	NOVA_SECS = 3600,      -- seconds on the road SUPERNOVA lasts from the ride that reached it
-	NOVA_ADD = 600,        -- each counted ride during SUPERNOVA adds this
-	NOVA_ADD_BALLER = 1800, -- a BALLER one adds this
-	NOVA_MAX = 7200,       -- SUPERNOVA time left never goes over this
-	NOVA_BACK = 6,         -- bars after SUPERNOVA burns out (BLAZING), and it builds again
-	TICK_CAP = 120,        -- most seconds one tick may add to the road clock
-	VER = "2.9.0",         -- the first Wuber that knows GLOW UP
-	TEX = "Interface\\AddOns\\Warmo\\Media\\fx\\glow_ui", -- the screens' atlas (rider sign, tier badges)
-	ART = "Interface\\AddOns\\Warmo\\Media\\fx\\glow_up\\", -- the over-head sheets (FX.Nameplates GL.SHEETS)
-	STARS = 5,             -- gold stars over every lit driver, at every tier (never fewer)
-	STAR_BOOST = 1.25,     -- the stars drawn this much bigger and brighter than the art's own size and light
-	MAX_PLATES = 8,        -- at most this many glows over heads at once (pooled)
-	MAX_MOVING = 3,        -- at most this many of them animated; the rest are stills
-	MAX_LAYERS = 3,        -- at most this many effect layers at once over one head (the five stars not counted)
-}
-
 -- Driver mode settings belong to one character (logging in on another Warlock must not
 -- put it online by itself).
 W.CHAR_DEFAULTS = {
@@ -1228,14 +1201,17 @@ function W.InitDB()
 	for _, k in ipairs({ "chars", "rides", "favs", "watch", "hidden", "milestones", "toastAt", "blockedBuild", "directory", "tipsSeen", "feedback", "serverRuleset", "serverRulesetChosen", "serverRulesetHeard", "realmAsked", "vigProofs" }) do
 		if type(db[k]) ~= "table" then db[k] = {} end
 	end
+	-- (0.2.6) what GLOW UP and the day streaks had saved goes, also where it was just copied from Wuber
+	db.glowMine, db.glowOthers, db.glowMedalsFor = nil, nil, nil
+	for _, id in ipairs({ "streak3", "streak7", "firstlight", "supernova" }) do db.milestones[id] = nil end
+	for _, c in pairs(db.chars) do if type(c) == "table" then c.glow = nil end end
+	if type(db.totals) == "table" then db.totals.streak, db.totals.bestStreak, db.totals.lastDay = nil, nil, nil end
 	if type(db.advertOnline) ~= "boolean" then db.advertOnline = true end
 	if not FX_LEVELS[db.fx] then db.fx = "full" end
 	if not THEME_IDS[db.theme] then db.theme = "classic" end
 	if type(db.plates) ~= "boolean" then db.plates = true end
 	if type(db.ballerShades) ~= "boolean" then db.ballerShades = true end
 	if type(db.ballerOthers) ~= "boolean" then db.ballerOthers = true end
-	if type(db.glowMine) ~= "boolean" then db.glowMine = true end
-	if type(db.glowOthers) ~= "boolean" then db.glowOthers = true end
 	if type(db.xmasHat) ~= "boolean" then db.xmasHat = true end
 	if not had then
 		db.coach = true
@@ -1281,7 +1257,7 @@ function W.InitDB()
 		if db.totalsOld == nil then db.totalsOld = db.totals end -- kept so the owner can restore the old counts in one line
 		W.RebuildTotals()
 	end
-	-- (2.6.0) the first load with the streak and place milestones: the ones old trips already earned are
+	-- (2.6.0) the first load with the place milestones: the ones old trips already earned are
 	-- marked once, silently (no card, no toast, no sound), so an update never brings a flood of celebrations; a
 	-- milestone earned after this is celebrated as usual. Nothing else in the saved data changes.
 	local had260 = db.milestonesFor == "2.6.0"
