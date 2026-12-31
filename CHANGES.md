@@ -12,6 +12,10 @@ It speaks Wuber's network, so everybody on it can see and book each other. Run o
 - Fares, and what a rider offers when asking, are typed in two boxes, gold and silver (`Canvas:Coins`, Kit/Look.lua), in place of - and +.
 - In a fight the orb is dimmed, no longer nearly black. A window opened in the fight shows a picture of the orb where the game refuses to show the
   button itself (`StandIn`, Drive/Button.lua).
+- Stuck on "Only riders on Wyft can see you": names that refuse stay in the game's channel list until a logout, and Warmo stopped trying
+  further ones too early. Wyft's channel now waits up to 45 s for ours, so it doesn't take the place ours needed (Net/Wyft.lua); up to four
+  refused names go uncounted while 2 places of the game's limit stay free, not 3 (`LOOSE_FREE`, Net/ChannelSlots.lua); when shut out, the
+  refused names are saved, so the next login starts past them (`keepShut`, Net/Channels.lua); and the box says to log out and back in.
 
 ## 1.0.2 (31 December 2026)
 - A driver's row has a line under the name only if they wrote a note or give a gift. It used to fill in the character's name; that is

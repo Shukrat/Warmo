@@ -122,7 +122,7 @@ local K = {
 	LEFT_LISTED = 20,   -- s after a leave in which the name still counts as one she is in
 	LOOSE_MAX = 2,      -- listed names she is not in that take no seat, at most (seatsTaken) ...
 	LOOSE_MORE = 2,     -- ... (3.0.0) and so many more while the list, the player's own channels counted, leaves LOOSE_FREE places of the
-	LOOSE_FREE = 3,     --     game's limit free: with four names that refuse her she was in none at all, though the fifth took her
+	LOOSE_FREE = 2,     --     (Warmo: 3 before) game's limit free: with four names that refuse her she was in none at all, though the fifth took her
 	JOIN_LOOK = 4,      -- s after a join before it is judged (the game takes up to half a second)
 	AFTER = 120,        -- s a driver (after her close) or a rider (after her window closed) stays in her names
 	VOICES_MIN = 2,     -- voices naming the next place for a rider's bridge
@@ -1557,6 +1557,7 @@ function Mod.tick()
 	for l in pairs(list) do if C.isName and C.isName(l) and not S.inSince[l] then S.inSince[l] = now() end end
 	-- (2.9.20: a refused name in the list, also one left over from before a /reload, is noted before the plan can take it for hers)
 	if C.refusedSecond then for l in pairs(list) do C.refusedSecond(l) end end
+	if C.keepShut and Mod.shutOut() then C.keepShut() end -- (Warmo: so the next login doesn't fill the list with the same names)
 	if not Mod.tester() then asideLapse(); silentName(); savedQuiet(); trialTick() end -- (B13 v4, before the plan reads the voices)
 	local plan = Mod.plan()
 	-- (3.0.0: she keeps the name before as her second one, keptPlace, and is in the new one: that is where she speaks now. Net.Channels

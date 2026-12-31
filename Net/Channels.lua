@@ -406,6 +406,17 @@ local function keepRefused(m)
 		end
 	end
 end
+-- (Warmo, Net.ChannelSlots shutOut) Name after name refused her and no further one can be joined before she logs out: they are written down
+-- without a later name that works, or the next login would ask the same ones first and be shut out again.
+function Mod.keepShut()
+	local s
+	for n, e in pairs(skip) do
+		if e.keep and Mod.indexOf(n) then
+			s = s or state()
+			s.refused[n], e.keep, e.kept = e.at, nil, true
+		end
+	end
+end
 -- (2.9.20, Net.ChannelSlots) The game refused a rider the name she asked for from her second seat: it is passed over from now on as one
 -- that refused her on her first (turnAway), so no voice takes her there; it is asked again at Net.ChannelSlots' own times.
 function Mod.refusedSecond(name)
