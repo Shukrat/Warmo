@@ -1,0 +1,124 @@
+## Interface: 16001
+## Title: Warmo
+## Notes: Book a summon, or give one: see which warlocks are open, where and for how much. Works together with Wuber.
+## Author: Shuklock (Wuber by Anita Lift)
+## X-License: GPL-3.0-only
+## Version: 0.2.3
+## X-Curse-Project-ID: 1922656
+## X-Wuber-Version: 3.0.3
+## IconTexture: Interface\AddOns\Warmo\Media\icon
+## SavedVariables: WarmoDB
+## OptionalDeps: OpenMap, Wuber
+## Category: Transportation
+## X-Category: Transportation
+
+Core\Registry.lua
+Locales\deDE.lua
+Locales\esES.lua
+Locales\esMX.lua
+Locales\frFR.lua
+Locales\koKR.lua
+Locales\ptBR.lua
+Locales\ruRU.lua
+Locales\zhCN.lua
+Locales\zhTW.lua
+Core\Locale.lua
+Core\Base.lua
+Core\PioneerList.lua
+Core\Stats.lua
+Core\Runtime.lua
+Core\WuberToo.lua
+Core\Log.lua
+Core\Proof.lua
+Core\Perf.lua
+Core\Words.lua
+Core\Places.lua
+Core\Flights.lua
+Core\FlightPaths.lua
+Core\FlightTimes.lua
+Core\FlightKnown.lua
+Core\Wrapped.lua
+Net\Base.lua
+Net\Channels.lua
+Net\FindLog.lua
+Net\Update.lua
+Net\Counts.lua
+Net\Community.lua
+Net\Transport.lua
+Net\Beacons.lua
+Net\DriverList.lua
+Net\Requests.lua
+Net\Rides.lua
+Net\Favourites.lua
+Net\Notes.lua
+Net\Discovery.lua
+Net\Vig.lua
+Net\HelperChannels.lua
+Net\Outreach.lua
+Net\Heard.lua
+Net\Flights.lua
+Net\Inbox.lua
+Net\Rings.lua
+Net\RingBudget.lua
+Net\RingGuard.lua
+Net\RingRider.lua
+Net\RingTurn.lua
+Net\RingList.lua
+Net\RingTrust.lua
+Net\GroupRoute.lua
+Net\Portal.lua
+Net\Bounty.lua
+Net\Provider.lua
+Net\GroupFinder.lua
+Net\Clickers.lua
+Net\BusyZones.lua
+Net\ForYou.lua
+Net\Heading.lua
+Net\ChannelSlots.lua
+Net\ChannelScale.lua
+Net\ChannelSpread.lua
+Net\Slots.lua
+Net\Explore.lua
+Net\Call.lua
+Kit\Look.lua
+Kit\Shell.lua
+Drive\Core.lua
+Drive\Places.lua
+Drive\Careful.lua
+Drive\AutoReply.lua
+Drive\Team.lua
+Drive\Queue.lua
+Drive\Leads.lua
+Drive\Chat.lua
+Drive\Trade.lua
+Drive\Amenity.lua
+Drive\Service.lua
+Drive\LineTest.lua
+Drive\Ready.lua
+Drive\Raid.lua
+Drive\Log.lua
+Drive\Cast.lua
+Drive\Plan.lua
+Drive\AutoLines.lua
+Drive\Button.lua
+Drive\Net.lua
+Drive\Bell.lua
+Drive\Danger.lua
+Drive\Kitchen.lua
+Drive\Cut.lua
+Drive\Rank.lua
+Drive\Glow.lua
+Drive\Book.lua
+Drive\Mail.lua
+Drive\Trust.lua
+Drive\ScrollHop.lua
+Drive\Commands.lua
+# BEGIN FEATURES (written by lua5.1 tools/features.lua --write, never by hand)
+# END FEATURES
+
+Kit\Reach.lua
+Kit\Ride.lua
+Kit\Drive.lua
+Kit\Crew.lua
+Kit\Gold.lua
+Kit\Settings.lua
