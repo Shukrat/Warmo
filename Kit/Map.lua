@@ -19,7 +19,7 @@ local M = { pins = {}, tags = {} }
 W.Map = M
 
 local PIN = 16                    -- a pin, on either map
-local ASIDE = { 20, 14 }           -- how far right and up of a dungeon: the game has an icon of its own there
+local ASIDE = { 24, 18 }           -- how far right and up of a dungeon: the icon there, and its click, are the game's or another addon's
 local NEAR = 26                   -- so near a place, what the game has there is that place
 local EVERY = 0.5                 -- s: a change among the drivers shows after this at the latest
 local ICON = "Interface\\AddOns\\Warmo\\Media\\icon"
@@ -85,7 +85,7 @@ local function showCard(owner, g, extra, hang)
 		r[1]:SetShown(d ~= nil)
 		r[2]:SetShown(d ~= nil)
 	end
-	local foot = hang and L["Click the portal to book"] or L["Click to see them in Warmo"]
+	local foot = hang and W.Lf("Book: click %s", "|T" .. ICON .. ":14:14|t") or L["Click to see them in Warmo"]
 	if #g.list > n then foot = W.Lf("and %d more", #g.list - n) .. "\n" .. foot end
 	if extra then foot = extra .. "\n" .. foot end
 	card.foot:SetText(foot)

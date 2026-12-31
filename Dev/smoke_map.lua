@@ -58,7 +58,7 @@ if strat then
 	icon:SetSize(24, 24) icon:SetPoint("CENTER", child, "TOPLEFT", strat.nx * child:GetWidth(), -strat.ny * child:GetHeight()) icon:EnableMouse(true)
 	local k = child:GetEffectiveScale()
 	local cx, cy = (child:GetLeft() + strat.nx * child:GetWidth()) * k, (child:GetTop() - strat.ny * child:GetHeight()) * k
-	check(strat.px - strat.nx * child:GetWidth() >= 19, "it stands beside the game's icon, not on it")
+	check(strat.px - strat.nx * child:GetWidth() >= 23.9, "it stands beside the game's icon, not on it")
 	env.GetCursorPosition = function() return cx, cy end
 	local function shownCard() for _, f in ipairs(r.frames) do if f.rows and f.foot and f:IsShown() then return f end end end
 	r.mouseOver = icon w:advance(0.2) check(shownCard() == nil, "no tooltip of the game: no card")
@@ -66,6 +66,8 @@ if strat then
 	local c = shownCard()
 	local _, to = nil, nil if c then _, to = c:GetPoint(1) end
 	check(c ~= nil and c.hang and c.title:GetText() == "Summons to Stratholme" and to == env.GameTooltip, "the game's tooltip is up: the card hangs on it")
+	check(c ~= nil and c.foot:GetText():find("|T", 1, true) ~= nil, "it shows which icon to click")
+	r:fire("GLOBAL_MOUSE_DOWN", "LeftButton") r:fire("GLOBAL_MOUSE_UP", "LeftButton") w:advance(0.2) check(not K.IsShown(), "a click on the dungeon's icon isn't ours")
 	check(env.GameTooltip:NumLines() == 1, "nothing is written in the game's tooltip")
 	W.Fire("DRIVERS") w:advance(0.7) check(shownCard() == c and c.hang == true, "it stays when the list changes")
 	cx = cx + 60 w:advance(0.2) check(shownCard() == nil, "somewhere else on the map: gone") cx = cx - 60
