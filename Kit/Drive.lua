@@ -162,7 +162,8 @@ function K.Near()
 	for _, o in ipairs(W.DriversSorted(true)) do
 		if o.key ~= W.myKey and o.dest and o.state ~= "closed" and o.state ~= "paused" then
 			local c = W.Num(o.price) or 0
-			local row = { name = W.Str(o.service) or K.Short(o.name, "driver"), cost = c, badge = K.Badge(o.badge), about = K.WaitWords(o) .. (o.note and ", " .. o.note or "") }
+			local note = K.DriverNote(o)
+			local row = { name = W.Str(o.service) or K.Short(o.name, "driver"), cost = c, badge = K.Badge(o.badge), about = K.WaitWords(o) .. (note and ", " .. note or "") }
 			if W.SamePlace(o.dest, here) then
 				at[#at + 1] = row
 				if c > 0 then lo, hi = math.min(lo or c, c), math.max(hi or c, c) end

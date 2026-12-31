@@ -313,7 +313,7 @@ local function meCard(l, x, y, w)
 		l:Hit(x + 56 + tw, y + 7, 18, 18, nil, { key = "rank", tip = rank })
 	end
 	-- (what riders on Warmo read: the note, and the gift under it)
-	local own, id, many = W.DriverList.Note(), A.Now()
+	local own, id, many = K.DriverNote({ note = W.DriverList.Note(), service = name, name = W.Me() }), A.Now()
 	local gift = id and W.Char().giftNote ~= false and A.Words(id, many) or nil
 	local more = own and gift and 15 or 0
 	l:Text(x + 52, y + 25, w - 160, own or gift or "", 11, C.note)
