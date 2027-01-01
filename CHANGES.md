@@ -4,7 +4,7 @@ Warmo is a modified version of **Wuber 3.0.3** by Anita Lift (https://github.com
 Both are under the GNU General Public License, version 3 only (see `LICENSE`). Warmo is not made or endorsed by Wuber's author.
 It speaks Wuber's network, so everybody on it can see and book each other. Run only one of them.
 
-## 1.0.5 (not released yet)
+## 1.0.5
 - Ride in two views (Kit/Ride.lua). Places books through the engine's own `W.Booking`, which no page of Warmo used before. Who is asked, and in which
   order, is Wuber's rule unchanged (Net/DriverList.lua), and so is every message. Drivers lists who is open by zone and place, and there: favorites,
   drivers ridden with (`W.RodeWith`), then a lot drawn each session. The fare has no part in that order.
@@ -25,7 +25,8 @@ It speaks Wuber's network, so everybody on it can see and book each other. Run o
 - While the global `FarewatchListens` is true (the addon Farewatch sets it), Warmo stays in its channels as with a bell on: it hears, and sends
   nothing (`Mod.role`, Net/ChannelSlots.lua). Without Farewatch nothing changes.
 
-## 1.0.4 (not released yet)
+## 1.0.4
+- The boxes a fare is typed in are wider, so two digits of silver fit (`Canvas:Coins`, Kit/Look.lua).
 - `Net/Wyft.lua` rewritten: Wyft's channels are held, asked and spoken on by Wuber's rules, with the times and limits read from Net/ChannelSlots.lua,
   Net/Channels.lua and Net/ChannelScale.lua. It was a port of Wyft's `Net/Listen.lua`, with rules of its own. New there: LIVE and NEXT for
   drivers, the ladder for names that fail, the look back at the first name, the second try before a name counts as silent, the riders' question on a new

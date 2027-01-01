@@ -620,7 +620,7 @@ local function nobody(c, x, y, w, place, zone)
 	if not can then return 78 end
 	local mine = B and B.Mine()
 	local here = mine and B.IsFor(spot)
-	c:Text(x + 12, y + 75, w - 230, L["Ask, and say what I'd pay"], 11, C.grey)
+	c:Text(x + 12, y + 75, w - 136 - K.COINS, L["Ask, and say what I'd pay"], 11, C.grey)
 	if here then
 		c:Text(x + w - 206, y + 74, 88, K.Money(mine.copper), 12, C.bright, "RIGHT")
 		c:Button(x + w - 112, y + 68, 100, 26, L["Stop asking"], function() B.Cancel() end, { on = true })

@@ -483,6 +483,7 @@ function Canvas:Edit(key, x, y, w, h, o)
 		end)
 		if o.number then
 			b:SetNumeric(true)
+			b:SetTextInsets(5, 5, 0, 0)
 			b:SetJustifyH("RIGHT")
 			b:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
 			b:SetScript("OnTabPressed", function(self) if self.o.tab then self.o.tab() end end)
@@ -519,7 +520,7 @@ end
 -- An amount to type: a box for gold and one for silver, K.COINS wide. What is typed counts a second after the last letter, or when both
 -- boxes are left (a click on a button leaves the focus in the box). set(copper, left): left = the boxes were left, so a
 -- sum below the lowest may be raised and said; while still typing, one below 1g is not sent on. dim: a sum nobody set here.
-K.COINS = 100
+K.COINS = 108
 function Canvas:Coins(key, x, y, h, copper, set, dim)
 	self.drafts, self.coins = self.drafts or {}, self.coins or {}
 	local drafts, gKey, sKey = self.drafts, key .. "/g", key .. "/s"
@@ -559,10 +560,10 @@ function Canvas:Coins(key, x, y, h, copper, set, dim)
 			tab = function() local b = self.boxes[other] if b then b:SetFocus() end end })
 		b:SetTextColor(ink[1], ink[2], ink[3], 1)
 	end
-	box("g", gKey, sKey, x, 44, 4, gold)
-	self:Text(x + 46, y + h / 2 - 6, 10, "g", 12, C.gold)
-	box("s", sKey, gKey, x + 58, 31, 2, silver)
-	self:Text(x + 91, y + h / 2 - 6, 10, "s", 12, C.grey)
+	box("g", gKey, sKey, x, 46, 4, gold)
+	self:Text(x + 48, y + h / 2 - 6, 10, "g", 12, C.gold)
+	box("s", sKey, gKey, x + 60, 38, 2, silver)
+	self:Text(x + 100, y + h / 2 - 6, 10, "s", 12, C.grey)
 end
 
 -- what stands in the boxes counts now (for a button that uses it)
