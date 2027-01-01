@@ -1829,6 +1829,17 @@ W.Listen("SETTINGS", function(what)
 	if what == nil or what == "drive" or what == "paused" then shiftCheck() end
 end)
 
+-- (Warmo) How long this shift has been open so far, breaks left out, in seconds, and when it began; nil while closed. The same clock as the
+-- summary's, and a /reload doesn't start it anew.
+function DR.ShiftTime()
+	shiftCheck()
+	local sh = shiftDB()
+	if not (sh and sh.start) or sh.stop then return nil end
+	local t = now()
+	local paused = (tonumber(sh.pausedSecs) or 0) + (sh.pauseAt and math.max(0, t - sh.pauseAt) or 0)
+	return math.max(0, t - sh.start - paused), sh.start
+end
+
 function DR.ShiftSummary()
 	shiftCheck()
 	local sh = shiftDB()

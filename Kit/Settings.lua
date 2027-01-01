@@ -89,6 +89,7 @@ local PAGES = {
 		{ name = "Inviting", rows = {
 			opt("Invite riders who book or whisper me", "autoInvite"),
 			{ kind = "check", name = "Invite public chat riders", tip = "Reads public chat and invites who asks for a summon to your place.", get = function() return DR().Opt("autoPublic") == true end, set = function(v) DR().SetAutoPublic(v) end },
+			opt("List everybody who joins my group", "listAll", "Off: only who asked for a ride is a rider. Friends and guards you invite stay out of the list."),
 			slide("Group size", 2, 40, 1, function() local v = tonumber(DR().Opt("maxGroup")) or 0 return v < 3 and 2 or v end, function(v) DR().SetOpt("maxGroup", v) end, function(v) return v < 3 and L["Auto"] or tostring(v) end, "Auto: 5, or 10 with a crew of three or more. Over 5 the game asks once for a raid."),
 		} },
 		{ name = "Chat adverts", rows = {
@@ -142,9 +143,8 @@ local PAGES = {
 		} } } end },
 	{ "RIDING", "Booking", "What you see on Ride, and what happens by itself.", function() return {
 		{ name = "The driver list", rows = {
-			{ kind = "pick", name = "Which first", list = { { "cheap", "Cheapest", 66 }, { "quick", "Quickest", 64 } }, get = function() return K.DB().order == "quick" and "quick" or "cheap" end, set = function(v) K.DB().order = v end },
 			slide("Hide fares above", 1, 20, 1, function() return tonumber(K.DB().hideAbove) or 20 end, function(v) K.DB().hideAbove = v < 20 and v or nil end, function(v) return v >= 20 and L["show all"] or v .. "g" end),
-			mine("Show my favorite drivers first", "favFirst", true), mine("Show drivers whose group is full", "showFull", false), base("Show warlocks who only advertise in chat", "heardSellers"),
+			mine("Show drivers whose group is full", "showFull", false), base("Show warlocks who only advertise in chat", "heardSellers"),
 		} },
 		{ name = "On the maps", rows = {
 			mine("Show summons on the maps", "maps", false, "A small portal on every place somebody summons to, on the world map and the flight master's map. Point at it for who and how much, click it to book. A button in the corner of the world map hides them for a while.", function() K.DB().mapsHidden = nil W.Fire("SETTINGS", "maps") end),
@@ -170,6 +170,8 @@ local PAGES = {
 	{ "WARMO", "Look", "The same choices as your kits.", function() return {
 		{ name = "Window", rows = {
 			slide("Size", 60, 160, 5, function() return math.floor(DR().Scale() * 100 + 0.5) end, function(v) DR().SetScale(v / 100) if K.win then K.win:SetScale(DR().Scale()) end end, pct),
+			{ kind = "pick", name = "Text size", tip = "Only the words. Size makes the whole window bigger.", list = { { 0, "Normal", 58 }, { 1, "Large", 50 }, { 2, "Larger", 54 } },
+				get = function() return K.TextPlus() end, set = function(v) K.SetTextPlus(v) end },
 			{ kind = "check", name = "Minimap button", tip = "Right-click it for Ride, Drive and Settings. Without it, type /warmo settings to get back here.", get = function() return W.db.minimapHidden ~= true end, set = function(v) W.db.minimapHidden = not v K.SyncMinimap() end },
 			mine("Sounds", "sounds", true),
 			{ kind = "check", name = "Keep the orb still", tip = "The portal in the orb stops turning.", get = function() return W.db.reduceMotion == true end, set = function(v) W.db.reduceMotion = v end },
@@ -180,12 +182,18 @@ local PAGES = {
 					W.SetRuleset(region .. "-" .. v)
 				end },
 			press("Put the orb back where it started", "Reset", function() DR().ResetPosition() end),
+		} },
+		{ name = "Version", rows = {
+			{ kind = "words", name = K.VersionLine() },
+			{ kind = "check", name = "Tell me when a newer Warmo is out", tip = "One line in your own chat window, once a day at most.", get = function() return W.db.updateNotes ~= false end,
+				set = function(v) W.db.updateNotes = v W.Fire("SETTINGS", "updateNotes") end },
 		} } } end },
 	{ "WARMO", "Crew", "Who is in it, and the split, are on the Crew tab.", function() return {
 		{ name = "Your crew", rows = {
 			opt("Accept my crew's invites", "autoAccept"), opt("Take turns", "takeTurns", "The warlock with the most Soul Shards summons next."),
 			opt("Share rider notes with my own characters", "shareNotes", "Say which are yours on the Crew tab: click them there."),
-			opt("Open with my crew on call", "crewOnCall", "Go online before your clickers are in the group."), opt("Keep driving with clickers offline", "clickersOffline"),
+			opt("Open with my crew on call", "crewOnCall", "Go online before your clickers are in the group."),
+			opt("Keep driving with clickers offline", "clickersOffline", "For power users: stay open and take riders while your clickers are logged out. Log them in when a rider is waiting; nothing is summoned until enough of them can click."),
 			mine("Call me when there is a portal to click", "callClick", true),
 			mine("The orb clicks the portal for me", "orbPortal", true, "Face the portal and click the orb, or press its key. For as long as the portal is up, Warmo changes the game's interact settings; yours come back after."),
 			{ kind = "check", name = "I run the rides for a warlock friend", tip = "For other classes: you invite, set the fare and take the gold. Your friend summons.", get = function() return W.Char().runner == true end, set = function(v) if DR().IsCaptain() then DR().SetRunner(v) end end },
@@ -227,7 +235,7 @@ local PAGES = {
 
 local MSG = {
 	{ "b", "nudge", "Nudge", "when they haven't accepted your invite", "Nudge button" },
-	{ "b", "next", "You're next", "when they are first in line", "Next button", "Send it by itself when they reach the front" },
+	{ "b", "next", "You're next", "when they are first in line", "Tell them button", "Send it by itself when they reach the front" },
 	{ "b", "greet", "Greeting", "when you start their summon", "Greet button", "Send it by itself when you start their summon" },
 	{ "b", "pay", "Welcome, please pay", "when they land", "Remind button", "Send it by itself 25 seconds after they land, once" },
 	{ "b", "thanks", "Thanks", "when they have paid", "Thank button" },
@@ -276,7 +284,7 @@ local function message(l, x, y, w, m)
 		if SAID[k] and not used[k] then
 			used[k] = true
 			local label = "+ " .. L[SAID[k]]
-			local bw = #label * 5.6 + 14
+			local bw = #label * (5.6 + K.TextPlus() * 0.5) + 14
 			if cx + bw > x + w - 10 then cx, y = x + 22, y + 24 end
 			l:Button(cx, y, bw, 21, label, function()
 				local t = (box:GetText() or ""):gsub("%s*$", "") .. " {" .. k .. "}"

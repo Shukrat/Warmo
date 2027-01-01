@@ -212,7 +212,7 @@ local function mine(f, c, top)
 		c:Text(18, by - 84, 200, L["Your share this shift"], 13, C.gold)
 		c:Text(W1 - 130, by - 84, 112, K.Money(r and r.share or 0), 15, C.white, "RIGHT")
 		c:Text(18, by - 65, W1 - 36, W.Plural(r and r.clicks or 0, "%d click.", "%d clicks.") .. " " .. W.Lf("%s pays you by trade.", K.Short(W.Char().captain, "driver")), 11, C.grey)
-		c:Button(14, by - 42, W1 - 28, 28, st.sure and GetTime() - st.sure < 5 and L["Click again to leave"] or L["Leave crew"], function()
+		c:Button(K.ROWX, K.ROW, K.ROWW, K.ROWH, st.sure and GetTime() - st.sure < 5 and L["Click again to leave"] or L["Leave crew"], function()
 			if st.sure and GetTime() - st.sure < 5 then
 				st.sure = nil
 				d.LeaveCrew()
@@ -230,9 +230,9 @@ local function mine(f, c, top)
 	c:Text(18, by - 67, W1 - 36, L["Pay your crew by trade. The addon never moves gold."], 10, C.muted)
 	local missing = 0
 	for _, m in ipairs(all) do if not m.here then missing = missing + 1 end end
-	local half = (W1 - 34) / 2
-	c:Button(14, by - 42, half, 28, #all == 1 and L["No crew yet"] or missing == 0 and L["Everyone is here"] or W.Lf("Invite my crew (%d missing)", missing), inviteAll, { off = missing == 0, on = missing > 0, key = "inviteall" })
-	c:Button(20 + half, by - 42, half, 28, L["Add someone"], function() K.crewView = "add" end)
+	local half = K.ROWHALF
+	c:Button(K.ROWX, K.ROW, half, K.ROWH, #all == 1 and L["No crew yet"] or missing == 0 and L["Everyone is here"] or W.Lf("Invite my crew (%d missing)", missing), inviteAll, { off = missing == 0, on = missing > 0, key = "inviteall" })
+	c:Button(K.ROWX + half + 6, K.ROW, half, K.ROWH, L["Add someone"], function() K.crewView = "add" end)
 end
 
 ---------------------------------------------------------------------------
@@ -257,7 +257,7 @@ local function adding(f, c, top)
 	local s = f.list
 	s:ClearAllPoints()
 	s:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -(top + 92))
-	s:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 10)
+	s:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, K.ROWUP)
 	s:Show()
 	local l, lw, y, n = s.c, W1 - 26, 0, 0
 	l:Begin()
@@ -307,7 +307,7 @@ local function finding(f, c, top)
 	local s = f.list
 	s:ClearAllPoints()
 	s:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -top)
-	s:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 10)
+	s:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, K.ROWUP)
 	s:Show()
 	local l, lw, y = s.c, W1 - 26, 0
 	l:Begin()

@@ -1,7 +1,7 @@
 -- Module: Kit.Look
 -- Purpose: how Warmo looks: colours, words, buttons, round slots, sliders, boxes to type in and lists that scroll. Every page draws
 --   itself afresh on a canvas (K.Canvas): what it asks for is taken from a pool, and what it did not ask for is hidden.
--- API: W.Kit (K.C, K.Canvas, K.Scroll, K.Soon, K.Money, K.Short, K.Color, K.Face, K.Rank, K.Tip)
+-- API: W.Kit (K.C, K.Canvas, K.Scroll, K.Soon, K.Money, K.Short, K.Color, K.Face, K.Rank, K.Tip, K.TextPlus, K.SetTextPlus)
 local _, W = ...
 W.Module("Kit.Look", { "Core.Runtime" })
 
@@ -77,13 +77,40 @@ K.Held = held
 -- Pieces
 ---------------------------------------------------------------------------
 
-local function setFont(fs, size)
+-- The player's text size (Settings, Look): 0, or how much bigger the window's words are. Titles are big enough as they are, and words
+-- that would not fit their place any more stay as they were (fit).
+local sized = setmetatable({}, { __mode = "k" }) -- what has a size of the window's own -> that size
+function K.TextPlus() return math.max(0, math.min(2, W.Num(K.DB().textPlus) or 0)) end
+local function grown(size) return size < 16 and size + K.TextPlus() or size end
+
+local function putFont(fs, size)
 	if fs.kitSize == size then return end
 	local path = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 	fs:SetFont(path, size, "")
 	fs.kitSize = size
 end
-K.SetFont = setFont
+local function setFont(fs, size)
+	sized[fs] = size
+	putFont(fs, grown(size))
+end
+function K.SetFont(fs, size) -- as it is, whatever the text size: the orb's
+	sized[fs] = nil
+	putFont(fs, size)
+end
+function K.SetTextPlus(v)
+	K.DB().textPlus = v > 0 and v or nil
+	for fs, size in pairs(sized) do putFont(fs, grown(size)) end
+	K.Soon()
+end
+-- a size smaller, and smaller again, until the words are no wider than room
+local function fit(fs, size, room)
+	if K.TextPlus() == 0 or room <= 0 then return end
+	local wide = fs.GetUnboundedStringWidth or fs.GetStringWidth
+	for s = grown(size), size, -1 do
+		putFont(fs, s)
+		if (W.Num(wide(fs)) or 0) <= room then return end
+	end
+end
 
 function K.NewText(parent, size, color, justify)
 	local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -177,6 +204,7 @@ local function dressButton(b, label, fn, o)
 	b.fs:SetTextColor(ink[1], ink[2], ink[3], 1)
 	b.fs:SetJustifyH(o.justify or "CENTER")
 	b.fs:SetText(label or "")
+	if o.room and label then fit(b.fs, o.size or 12, o.room) end
 	b.icon:SetShown(o.icon ~= nil)
 	if o.icon then
 		b.icon:SetTexture(K.MEDIA .. o.icon)
@@ -288,16 +316,18 @@ end
 
 -- Words from the left edge x (or centred / to the right inside x..x+w). wrap: as many lines as they need. -> the font string, its height, its width
 local function newText(f) return K.NewText(f) end
-function Canvas:Text(x, y, w, text, size, c, justify, wrap)
+function Canvas:Text(x, y, w, text, size, c, justify, wrap, asIs)
 	size, c = size or 12, c or C.body
-	local fs = take(self, "text", newText)
-	setFont(fs, size)
+	local fs = take(self, "text", newText);
+	(asIs and K.SetFont or setFont)(fs, size)
 	fs:SetTextColor(c[1], c[2], c[3], c[4] or 1)
 	fs:SetJustifyH(justify or "LEFT")
 	fs:SetWordWrap(wrap and true or false)
 	fs:SetWidth(w or 0)
 	fs:SetPoint("TOPLEFT", self.f, "TOPLEFT", x, -y)
 	fs:SetText(text or "")
+	if not wrap and not asIs and (w or 0) > 0 then fit(fs, size, w) end
+	size = fs.kitSize
 	local h = wrap and W.Num(fs:GetStringHeight()) or size + 3
 	local wide = W.Num(fs:GetStringWidth()) or 0
 	log(self, "text", x, y, w or 0, size, c, text or "", justify or "LEFT", wrap and true or false)
@@ -307,11 +337,12 @@ end
 -- A button. See dressButton for o.
 function Canvas:Button(x, y, w, h, label, fn, o)
 	o = o or {}
+	o.room = w - 6
 	local b = dressButton(take(self, "button", newButton), label, fn, o)
 	b:SetPoint("TOPLEFT", self.f, "TOPLEFT", x, -y)
 	b:SetSize(w, h)
 	b:SetFrameLevel((W.Num(self.f:GetFrameLevel()) or 1) + (o.level or 5))
-	log(self, "button", x, y, w, h, o.ink or (o.off and C.muted or C.gold), label or "", o.icon, o.on and true or false, o.bare and true or false, o.size or 12, o.justify)
+	log(self, "button", x, y, w, h, o.ink or (o.off and C.muted or C.gold), label or "", o.icon, o.on and true or false, o.bare and true or false, b.fs.kitSize, o.justify)
 	return b
 end
 
@@ -326,7 +357,7 @@ end
 function Canvas:Seg(x, y, h, list, cur, fn, size)
 	for _, it in ipairs(list) do
 		local v, words = it[1], it[2]
-		local w = it[3] or math.ceil(#words * (size or 11) * 0.58) + 14
+		local w = it[3] or math.ceil(#words * grown(size or 11) * 0.58) + 14
 		local on = v == cur
 		self:Button(x, y, w, h, words, function() fn(v) end, { key = "seg" .. tostring(v), on = on, ink = on and C.gold or C.body, bg = on and C.on or C.black, size = size or 11, edge = C.faint })
 		x = x + w - 1
@@ -377,7 +408,7 @@ function Canvas:Slot(x, y, s, what, rim, ink)
 		self:Pic(x + (s - i) / 2, y + (s - i) / 2, i, i, what.item or what.icon, what.item and C.white or ink or C.gold, 3)
 	elseif what and what ~= "" then
 		local size = math.floor(s * 0.42)
-		self:Text(x, y + (s - size) / 2 - 1, s, what, size, ink or rim or C.body, "CENTER")
+		self:Text(x, y + (s - size) / 2 - 1, s, what, size, ink or rim or C.body, "CENTER", nil, true)
 	end
 end
 

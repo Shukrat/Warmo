@@ -121,7 +121,7 @@ local CHANNEL_KINDS = { D = true, X = true, Q = true }
 local WHISPER_TOO = { D = true, X = true, Q = true }
 
 -- 2.3.0: kinds added by W.NetKind. Each has a handler that Net.Inbox calls
--- with (addr, name, key, fields, chan, viaComm, proto) once the usual trust checks passed
+-- with (addr, name, key, fields, chan, proto) once the usual trust checks passed
 -- (channel kinds over the channel or by whisper from the sender itself, the rest by whisper
 -- only). Old clients don't know the kind: W.Decode returns nil there and it is dropped.
 local NET_HANDLERS = {}
@@ -157,7 +157,7 @@ W.NetKind("L", {}, lateHandler("Drive.Rank"))         -- 2.4: landed, the rider'
 W.NetKind("Y", {}, lateHandler("Drive.Queue"))        -- summon accepted report (rider -> driver; an older Wuber drops it)
 W.NetKind("J", {}, lateHandler("Drive.ScrollHop"))    -- 2.6.1: Scroll of Liminal Passage hop ask/accept/decline (Wuber-to-Wuber only)
 W.NetKind("U", { channel = true, whisperToo = true }, function() end) -- Wuber's BALLER MODE: Warmo has none, so it is heard and ignored
-W.NetKind("VG", { channel = true, whisperToo = true }, lateHandler("Net.Vig")) -- 2.9.6: the proof of a VIG mark (older ones drop it)
+W.NetKind("VG", { channel = true, whisperToo = true }, function() end) -- the proof of a VIG mark on Wuber: Warmo has no such marks, so it is heard and ignored
 -- S stages on the wire; "waiting" (an older word for portal) is sent as "portal"
 -- ("failed", 2.7.0, is no step of the ride: the summon did not go through; an older rider drops it)
 local STAGES = { invited = true, summoning = true, portal = true, arrived = true, paid = true, done = true, failed = true }
@@ -166,8 +166,7 @@ W.STAGES = { "invited", "summoning", "portal", "arrived", "paid", "done" }
 W.DECLINE_REASONS = { "busy", "full", "closed", "blocked", "price", "helper", "crew", "hold", "group", "invite" }
 
 -- Driver badges a driver may pick (W.Char().badge) and beacon: id, name, texture (Media/kit,
--- made by art/art.py). Unknown ids show nothing. The
--- founder's crown is not a badge: it comes from W.CREATOR and can't be claimed.
+-- made by art/art.py). Unknown ids show nothing.
 W.BADGES = {
 	{ id = "bolt", name = "Bolt", texture = "badge_bolt" },
 	{ id = "star", name = "Star", texture = "badge_star" },
@@ -827,8 +826,6 @@ local fb = {
 	pingLost = nil,     -- our channel Q went into a refused join (Mod.joinRefused): the next join asks again at once
 	whispered = {},     -- key -> when our last addon whisper to them went out
 	askedAll = nil,     -- when my last question that went to a channel, the guild or the group left (rider)
-	proofOut = {},      -- key -> the same, when that was a question for a VIG proof alone (3.0.0, Net.Vig)
-	proofWas = {},      -- key -> ... and when the last other one went (nil: none lately)
 	qAt = {},           -- key -> when we last whispered them a Q (rider)
 	qAddr = {},         -- key -> the address that Q went to (rider; for B)
 	offlineUntil = {},  -- key -> no Q to them before this: they were offline (rider)
@@ -852,7 +849,7 @@ local fb = {
 }
 W.fallback = fb -- read by the tests and /wuber status
 
--- Whether a player's name bounced ("No player named") and she is still left alone at time t: the 5 minutes (a founder: 30)
+-- Whether a player's name bounced ("No player named") and she is still left alone at time t: the 5 minutes
 -- of fb.offlineUntil, or the longer wait of a name that bounced again (fb.bounced[key].till, set by Net.Rides).
 local function away(key, t)
 	local off, row = fb.offlineUntil[key], fb.bounced[key]
@@ -1007,7 +1004,7 @@ local function rememberSeen(key, name, addr, ruleset, unlisted, place, said)
 	if isNew then s = {} end
 	local stamp = num(call(time)) or 0
 	s.name, s.addr, s.at = name, addr, stamp
-	-- for tools/build-seeds.js: the driver's ruleset, and whether he opted out of the starter list
+	-- the driver's ruleset, and whether he opted out of the starter list
 	s.ruleset = ruleset or s.ruleset
 	s.heardOn = (not said or not W.RulesetSure()) and W.ServerId() or nil
 	s.unlisted = unlisted and true or nil

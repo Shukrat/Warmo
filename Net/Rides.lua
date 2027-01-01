@@ -354,7 +354,7 @@ W.On("CHAT_MSG_SYSTEM", function(text)
 		if not W.net.telling then W.NetCount("b") end
 		-- our whisper fallback asked someone offline: not again for 5 min (rider), and no
 		-- more of our changes to a rider who left (driver). A name that bounces again is left alone longer each time
-		-- (row.till: NETK.OFFLINE_FOR, OFFLINE_FOUNDER, OFFLINE_AGAIN: 5 min, 30 min, an hour), until a sign that player is on again (Net.Base Mod.backOnline):
+		-- (row.till: NETK.OFFLINE_FOR, OFFLINE_TWICE, OFFLINE_AGAIN: 5 min, 30 min, an hour), until a sign that player is on again (Net.Base Mod.backOnline):
 		-- the outbox and the rounds go by that (Net.Base Mod.away). fb.offlineUntil keeps its old length: it is also read as
 		-- "her name bounced just now" by code that asks a name again on purpose to see whether it is real.
 		local row = fb.bounced[key]
@@ -363,10 +363,9 @@ W.On("CHAT_MSG_SYSTEM", function(text)
 			fb.bounced[key] = row
 		end
 		row.n, row.at = row.n + 1, now()
-		local seed = W.IsSeed(key) and not W.IsFounder(key) -- (2.6.5: the founders' names are on the seed list but back off like anyone)
-		local step = row.n + ((seed or BaseMod.longGone(key)) and 1 or 0) -- built-in names, drivers not heard for a day: often not on
-		row.till = now() + (step <= 1 and NETK.OFFLINE_FOR or step == 2 and NETK.OFFLINE_FOUNDER or NETK.OFFLINE_AGAIN)
-		fb.offlineUntil[key] = now() + (seed and NETK.OFFLINE_FOUNDER or NETK.OFFLINE_FOR)
+		local step = row.n + (BaseMod.longGone(key) and 1 or 0) -- drivers not heard for a day: often not on
+		row.till = now() + (step <= 1 and NETK.OFFLINE_FOR or step == 2 and NETK.OFFLINE_TWICE or NETK.OFFLINE_AGAIN)
+		fb.offlineUntil[key] = now() + NETK.OFFLINE_FOR
 		fb.riders[key] = nil
 		if fb.direct then fb.direct[key] = nil end -- (her name is in no K of ours until she is heard herself)
 		W.Mod("Net.Beacons").bounced(key, W.drivers[key] or W.hiddenDrivers[key], fb.unconfirmed[key] ~= nil)
@@ -528,7 +527,6 @@ function W.RequestRide(driverKey, most)
 	W.Log("myride.place", r.noAddon and "by-chat-only" or "by-wuber", d.key, W.LogPlace(d.dest))
 	if Mod.noteOther then Mod.noteOther(r) end -- (somebody's group invite was open already)
 	W.SendTo(r.addr, "R", requestArgs(r))
-	if W.VigShow then W.Safe("vig", W.VigShow, d) end
 	fireRide(r)
 	-- 2.3.0: booking any ride ends the rider's bounty
 	local B = W.Bounty
@@ -1834,7 +1832,7 @@ Mod.driverOnline = driverOnline
 -- (2.9.11) A new D of my ride's driver, looked at once (every second, W.CheckRide), against what I know of their waiting riders:
 -- in line at the place they gave me, or in their group before they began my summon. Not looked at, because their Wuber may not
 -- have my ride any more or the words may not be theirs:
---   one that comes within SEEN.LATE s of the yes (sent before it, and late); a row told by others or by the community's channel
+--   one that comes within SEEN.LATE s of the yes (sent before it, and late); a row told by others
 --   another place, realm, version, title or a quite different count of summons than when I asked (somebody else of that name)
 --   no number at all (an older or another addon)
 --   a ride picked up again after a /reload or after it had ended, a gift, a crew's ride, one with a payment
@@ -1855,7 +1853,7 @@ function Mod.lookRow(r, t)
 	if not heard or heard == r.rowSeen then return end
 	r.rowSeen = heard
 	local d = W.HeardDriver(r.driverKey)
-	if not (line or group) or not d or d.told or d.viaComm or heard.state == "paused" then return end
+	if not (line or group) or not d or d.told or heard.state == "paused" then return end
 	if heard.at - (r.tookAt or r.acceptedAt or t) < SEEN.LATE then return end
 	if d.dest ~= r.dest or d.realm ~= row.realm or d.ver ~= row.ver or d.service ~= row.service then return end
 	if math.abs((d.rank or 0) - (row.rank or 0)) > SEEN.COUNT then return end
@@ -2732,6 +2730,16 @@ do
 		return r
 	end
 
+	-- (Warmo) The player won't wait for this one: the next driver is asked now. False when there is nobody to go on to.
+	function W.Booking.Next()
+		local r = W.ride
+		if not booking.active or not r or r.id ~= booking.rideId or r.state ~= "requesting" or not moreToAsk() then return false end
+		W.SendTo(r.addr, "C", r.id)
+		booking.declinedKeys[r.driverKey] = "skipped"
+		bookingAdvanceOrEnd(r, "cancelled", nil)
+		return true
+	end
+
 	function W.Booking.Cancel()
 		local was = booking.active or W.RideActive()
 		if W.RideActive() then W.CancelRide() end
@@ -2750,6 +2758,8 @@ do
 			accepted = booking.accepted,
 			lateInvite = booking.lateInvite,
 			status = booking.status,
+			index = booking.index,
+			why = booking.declinedKeys,
 		}
 	end
 end

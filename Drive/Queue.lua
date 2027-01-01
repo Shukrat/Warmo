@@ -899,6 +899,8 @@ function DR.Request(name, source, msg)
 	if not k or DR.db.blocklist[k] then return nil end
 	-- (2.7.0) crew and the alert character ask through Wuber (or a crew window), or are added by hand
 	local crew = DR.CrewRideKey(k)
+	-- (Warmo) "not a rider", and now they book a ride with the addon, or I add them by hand: a rider after all
+	if DR.helpers[k] and (source == "wuber" or source == "manual" or (source == "whisper" and DR.WuberLine(msg))) then DR.helpers[k] = nil end
 	if DR.NeverRider(k) and not (crew and (source == "wuber" or source == "manual" or source == "relay")) then
 		W.Log("ask.refused", "my-crew-or-marked-not-a-rider", k, source)
 		return nil
@@ -1042,10 +1044,28 @@ function DR.MarkPaid(c)
 end
 
 -- "Not a rider": a helper in the group (the rider's friend who clicks).
+-- (Warmo) The crew's windows are told that it is a friend ("friend"): a leader there is not asked to remove them either.
 function DR.NotRider(c)
 	if not c then return end
 	DR.helpers[c.key] = true
-	DR.Do("DROP", c.name)
+	DR.Do("DROP", c.name, "friend")
+end
+
+-- (Warmo) On the list only because they are in the group: they never asked, paid nothing, and no summon was cast at them. Taking such a
+-- one off the list means they are no rider, and not that they have to leave.
+function DR.JustHere(c)
+	return c ~= nil and c.source == "group" and not c.byCrew and not c.crewRide and c.castAt == nil and (c.tries or 0) == 0
+		and (c.paid or 0) == 0 and not c.gifted and DR.units[c.key] ~= nil
+		and (c.state == "joined" or c.state == "waiting" or c.state == "arrived" or c.state == "lead" and c.cameWith ~= nil)
+end
+
+-- (Warmo) Off the list and still here (DR.StrayIgnored): they may stay, and the button stops offering to remove them.
+function DR.KeepHere(key)
+	local u = key and DR.units[key]
+	local name = u and W.UnitName(u)
+	if not name then return end
+	DR.NotRider({ key = key, name = name })
+	DR.Changed()
 end
 
 -- (2.9.15) The words of an answer that names the fare our whisper back told them (DR.AskAtFare), without it; nil when it names
@@ -2130,6 +2150,7 @@ local function recheckRoster()
 	if DR.on then DR.SyncRoster() DR.Changed() end
 end
 
+local quiet = {} -- (Warmo) [key] = true: in the group and not listed (the setting listAll is off), and the crew has been told
 function DR.SyncRoster()
 	if not DR.db then return end
 	if not DR.InRaid() and not W.InGroup() and next(DR.units) == nil and not shortSince and not recheckDue then
@@ -2223,6 +2244,14 @@ function DR.SyncRoster()
 				if DR.IsLeader() then DR.Send("DROP", m.name) end -- (the crew windows list whoever joins)
 			elseif not isOpen and DR.Role() == "driver" and DR.Mode() ~= "raid" then
 				W.LogState("ride.ignored", "joined-while-i-am-closed", m.key, nil, "join" .. m.key)
+			elseif isOpen and not DR.ignored[m.key] and DR.Role() == "driver" and DR.IsCaptain() and DR.Opt("listAll") == false and not DR.IsRider(m.key)
+				and not (DR.recentLeft[m.key] and now - DR.recentLeft[m.key].at <= DR.LEFT_KEEP) then
+				-- (Warmo) a friend or a guard, by the setting: no row, and no mark either, so they can still ask. The crew's windows list whoever joins
+				if not quiet[m.key] then
+					quiet[m.key] = true
+					W.Log("ride.ignored", "never-asked", m.key)
+					DR.Send("DROP", m.name, "friend")
+				end
 			elseif isOpen and not DR.ignored[m.key] and DR.Role() == "driver" and DR.Online(m.unit) ~= false then
 				fresh[#fresh + 1] = m
 			end
@@ -2278,6 +2307,9 @@ function DR.SyncRoster()
 	end
 	for key in pairs(DR.helpers) do
 		if not units[key] then DR.helpers[key] = nil end
+	end
+	for key in pairs(quiet) do
+		if not units[key] then quiet[key] = nil end
 	end
 	for key, c in pairs(DR.customers) do
 		if not units[key] and not c.gone then
@@ -2914,6 +2946,7 @@ function DR.Apply(kind, from, a, b, c3, d, e, f, g, h, i, j, k)
 
 	-- a crew window serves a group member this window does not list: listed again
 	if not c and stillAway(key) then return end
+	if kind == "ADD" and key and DR.helpers[key] then DR.helpers[key] = nil end -- (Warmo) a friend until now, and they asked there
 	if not c and (kind == "ADD" or kind == "CAST" or kind == "CU") and key and DR.units[key] and not DR.NeverRider(key) then
 		c = lineBack(key)
 		DR.ignored[key] = nil
@@ -2973,7 +3006,9 @@ function DR.Apply(kind, from, a, b, c3, d, e, f, g, h, i, j, k)
 			if c and onlyWaits(c) then turnAway(c) end
 			return
 		end
-		if key and DR.units[key] then DR.ignored[key] = true end
+		if key and DR.units[key] then
+			if b == "friend" then DR.helpers[key], DR.ignored[key] = true, nil else DR.ignored[key] = true end
+		end
 		if c then DR.Remove(c, "drop") end
 		return
 	elseif kind == "ST" then

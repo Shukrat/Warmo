@@ -105,7 +105,9 @@ DR.OPT_DEFAULTS = {
 -- summonCallout: "Call out summons in group chat" (Drive.Cast's DR.SummonCalloutLine; off by default, never in instances/BGs)
 -- (2.9.12) summonMarker, "Mark the player being summoned", is gone: the client restricts raid markers. A value saved by 2.9.5 to 2.9.11 stays unread.
 DR.OPT_LATE = { cutRule = "clicks", cutCaster = 40, watchBounty = true, showPass = false, shareNotes = true, writeEnglish = false,
-	clickersOffline = false, crewOnCall = false, scrollProtection = true, allowScrollHop = false, scrollHopFee = 5000,
+	clickersOffline = false, crewOnCall = false,
+	listAll = true, -- (Warmo) whoever joins the group by hand is on the riders' list, though they never asked (Drive.Queue)
+	scrollProtection = true, allowScrollHop = false, scrollHopFee = 5000,
 	guildHouse = false, takeTurns = false, chooseCaster = false, summonCallout = false,
 	-- (2.8.2) who gets the "Already in a group" whisper and the "You can still pay by mail" whisper:
 	-- "all" (every rider, as before), "wuber" (only a rider Wuber knows runs Wuber: DR.HasWuber) or "none".
@@ -528,6 +530,7 @@ function DR.Lock()
 	if lock == nil then lock = rrDriving() end
 	if lock then return "rr" end
 	if type(W.provider) == "table" then return "provider" end
+	if W.WuberToo() then return "copy" end -- (Warmo: Wuber or Wyft runs too)
 	return nil
 end
 

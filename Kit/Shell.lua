@@ -13,9 +13,14 @@ local C, L = K.C, W.L
 
 local WIDE, TALL, HEAD, IN = 424, 540, 32, 14 -- the window; how far the orb's middle is below its top edge
 K.WIDE, K.TALL, K.HEAD, K.IN = WIDE, TALL, HEAD, IN
+-- The bottom row of every page: the gear at its left end, and the page's own buttons beside it. The same spot on all of them
+K.ROW, K.ROWH = TALL - HEAD - 40, 28                 -- its top on the page, how high it is
+K.ROWX, K.ROWW = 14 + 28 + 6, WIDE - 14 - 48         -- the buttons: from where, and how wide together
+K.ROWHALF = (K.ROWW - 6) / 2                         -- one of two
+K.ROWUP = TALL - HEAD - K.ROW + 6                    -- a list that runs down to the row ends this far above the bottom
 local TABS = { "Ride", "Drive", "Crew", "Gold" }
 
-local win, small, header
+local win, small, header, foot
 K.tab = "Ride"
 K.view = "off" -- "open", "small" or "off" (what the player chose: a ride or driving shows the orb whatever it says)
 K.pages = {}
@@ -28,7 +33,7 @@ local function driving()
 	return d.OnlyClicks() and W.InGroupWith(d.CaptainKey()) == true
 end
 K.Driving = driving
-local function riding() return W.RideActive() == true or K.rideEnd ~= nil end
+local function riding() return W.RideActive() == true or K.rideEnd ~= nil or K.nobody ~= nil end
 K.Riding = riding
 
 function K.View()
@@ -152,6 +157,15 @@ local function drawHeader()
 	c:End()
 end
 
+-- the gear: in the bar above it would push the tabs under the big orb
+local function drawFoot()
+	local c = foot.c
+	c:Begin()
+	c:Button(0, 0, K.ROWH, K.ROWH, nil, function() if K.SettingsShown() then K.HideSettings() else K.OpenSettings() end end,
+		{ icon = "gear", ink = C.slot, iconSize = 15, key = "gear", tip = L["Settings"] })
+	c:End()
+end
+
 local function build()
 	if win then return win end
 	win = CreateFrame("Frame", "WuberFrame", UIParent)
@@ -176,6 +190,11 @@ local function build()
 	header:SetScript("OnDragStop", function() DR().Button.StopDrag() end)
 	header.c = K.Canvas(header)
 	header.c.name = "header"
+	foot = CreateFrame("Frame", nil, win)
+	foot:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -(HEAD + K.ROW))
+	foot:SetSize(K.ROWH, K.ROWH)
+	foot.c = K.Canvas(foot)
+	foot.c.name = "foot"
 	K.win, K.header = win, header
 	return win
 end
@@ -288,6 +307,7 @@ function K.Draw()
 	K.drawnAt = GetTime()
 	if win and win:IsShown() then
 		W.Safe("header", drawHeader)
+		W.Safe("foot", drawFoot)
 		local cur = page(K.tab)
 		for _, p in pairs(K.pages) do if p.frame then p.frame:SetShown(p == cur) end end
 		if cur then W.Safe("page " .. K.tab, cur.draw) end
@@ -662,6 +682,19 @@ function K.SyncMinimap()
 	if W.db.minimapHidden == true then K.MinimapMenu(false) end
 end
 
+function K.VersionLine()
+	local have, new = W.WarmoVersion() or "?", W.NewerVersion()
+	return new and W.Lf("You have Warmo %s. Warmo %s is out, get it on CurseForge.", have, new) or W.Lf("You have Warmo %s. Nobody here has said there is a newer one.", have)
+end
+-- /warmo version: mine, the newest there is, and who else runs Warmo, as far as they say so
+local function version()
+	W.Print(K.VersionLine())
+	local n, by = W.WarmoPeople()
+	local o = {}
+	for i = 1, math.min(#by, 6) do o[i] = by[i][1] .. ": " .. by[i][2] end
+	W.Print(W.Lf("Players on Warmo heard since you logged in: %d%s. Copies before 1.0.4 don't say so.", n, #o > 0 and " (" .. table.concat(o, ", ") .. ")" or ""))
+end
+
 local function run(msg)
 	msg = (W.Str(msg) or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	local word, rest = msg:match("^(%S*)%s*(.*)$")
@@ -672,6 +705,7 @@ local function run(msg)
 		return K.Open()
 	end
 	if word == "settings" or word == "config" or word == "options" then return K.OpenSettings() end
+	if word == "version" and rest == "" then return version() end
 	if word == "drive" then
 		if rest == "" then return K.Open("Drive") end
 		return DR().Command(rest)

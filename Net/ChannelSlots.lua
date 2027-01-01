@@ -365,7 +365,7 @@ local S = {
 	coldAnswers = {},  -- times of a driver's cold answers (her budget)
 	public = {},       -- [lower name] = { asked = the last question there nobody answered, crowd = a crowd's last one, came = { { at, key } }:
 	--                    the riders who asked there, due = my timer runs } (coldPublic)
-	saidAt = {},       -- [lower name] = now(): my last message there as an open driver (not a VIG proof)
+	saidAt = {},       -- [lower name] = now(): my last message there as an open driver
 	publicAt = {},     -- times of my public answers in the last K.COLD_WINDOW s
 	openAt = {},       -- [lower name] = times of the D of open drivers heard there in the last 60 s
 	openOn = {},       -- [lower name] = { [driver key] = now() }: D heard there that said open (coldKnown asks the list as well)
@@ -482,7 +482,8 @@ function Mod.role()
 	if recent(S.uiAt, t) or recent(S.eatsAt, t) then return "rider" end
 	-- (2.8.3; 3.0.0: a bell) listens only: every send of a rider waits for her window, S.uiAt. Not once a name of the walk has
 	-- refused her: a listener holds nothing then and joins nothing more (no dead names while Wuber is not in use)
-	if (eatsListening() or W.AnyWatch and W.AnyWatch()) and not refusedAny() then return "rider" end
+	-- (Warmo) Or Farewatch, the player's own addon for who drives where, wants to hear the drivers all the time: FarewatchListens = true
+	if (eatsListening() or W.AnyWatch and W.AnyWatch() or rawget(_G, "FarewatchListens") == true) and not refusedAny() then return "rider" end
 	return nil
 end
 
@@ -1649,13 +1650,15 @@ function Mod.lastChan()
 	return S.lastChan
 end
 
--- Net.Inbox, for every addon message heard over a channel (not the community's). Returns nil (as always).
+-- Net.Inbox, for every addon message heard over a channel. Returns nil (as always).
 function Mod.heard(kind, key, f, chanName, localID)
 	local l = nameOf(chanName, localID)
 	S.lastChan = l
 	if not Mod.on() then return nil end
 	local C = chan()
-	if l and key and (kind == "D" or kind == "X") and W.IsWyftChannel and W.IsWyftChannel(l) then
+	local wyft = l and key and W.IsWyftChannel and W.IsWyftChannel(l)
+	if wyft then W.WyftCount(l, kind, key, f) end
+	if wyft and (kind == "D" or kind == "X") then
 		-- (who is open there: so Wyft's drivers and Warmo's share the answers to a rider's question)
 		S.openOn[l] = S.openOn[l] or {}
 		S.openOn[l][key] = (kind == "D" and type(f) == "table" and f[7] == "open") and now() or nil
@@ -1702,7 +1705,6 @@ function Mod.heard(kind, key, f, chanName, localID)
 end
 
 -- Net.Inbox: our own message came back over a channel: her note (B9), B3's X, the echo time.
--- kind (2.9.19): what came back. Her VIG proof is no row of a driver: it does not count in the rate that spaces her D.
 function Mod.echo(chanName, localID, kind)
 	local l = nameOf(chanName, localID)
 	Mod.echoOn = l -- (Net.Beacons OwnEcho: the name our own D has just come back on)
@@ -1718,7 +1720,7 @@ function Mod.echo(chanName, localID, kind)
 	provenLive(l)
 	if not Mod.on() then return end
 	local scale = W.Mod("Net.ChannelScale")
-	if scale.noteHeard and l == lower(W.CHANNEL) and kind ~= "VG" then scale.noteHeard(true, "echo", nil) end
+	if scale.noteHeard and l == lower(W.CHANNEL) then scale.noteHeard(true, "echo", nil) end
 	if scale.echoed and l == lower(W.CHANNEL) then W.Safe("second name", scale.echoed) end -- (2.9.11: now my copy may go)
 	if S.sentAt and W.ChannelLogOn == true then
 		say("echo", tostring(l) .. " " .. string.format("%.1f", now() - S.sentAt))
@@ -1735,8 +1737,7 @@ end
 function Mod.sent(name, kind)
 	if isOld(lower(name)) then S.oldTakenAt = now() return end -- (the bridge's: Net.ChannelSlots' own echo look)
 	S.sentAt, S.takenAt = now(), now()
-	-- (2.9.19: her VIG proof is not her offer: counted as one, it kept the D back that the riders who had just come wait for)
-	if driving() and kind ~= "VG" then S.saidAt[lower(name) or ""] = now() end
+	if driving() then S.saidAt[lower(name) or ""] = now() end
 end
 
 ---------------------------------------------------------------------------
@@ -2724,7 +2725,7 @@ end
 -- follow the kind.
 function Mod.maySend(kind)
 	if not Mod.on() then return true end
-	if (kind == "D" or kind == "VG") and driving() then return true end -- (VG: her VIG proof, after a D now and then)
+	if kind == "D" and driving() then return true end
 	-- (ChatGPT's review, item 8) a bounty (W) and "Find clickers" (H, Net.Clickers) have only the channel to reach players she never
 	-- whispered: while she holds a name of ours they go there, K.SIDE_MAX in K.SIDE_WINDOW s at most (each module
 	-- already sends at most one a minute). The Wuber Eats courier beacon (E) is the same: a delivering Mage is never a

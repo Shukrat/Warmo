@@ -1,7 +1,7 @@
 -- Module: Kit.Ride
--- Purpose: the Ride tab: who summons where (by place, then by driver), every place there is, asking when nobody is there, booking, and
---   the ride itself, whose next click is on the orb.
--- API: K.RidePlan, K.RiderPlaces, K.OpenPlaces, K.ShowPlace, K.ShowDriver, K.Search, K.rideEnd
+-- Purpose: the Ride tab in two views, and the ride itself, whose next click is on the orb. Places: one row a place, and "Summon me" asks
+--   the drivers there one after another (W.Booking). Drivers: who is open, by zone and place, to find somebody; never ordered by fare.
+-- API: K.RidePlan, K.RiderPlaces, K.OpenPlaces, K.ShowPlace, K.ShowDriver, K.Search, K.SummonTo, K.RideView, K.rideEnd, K.nobody
 -- Uses: Kit.Shell
 -- Later: Kit.Reach, Net.Rides, Net.Beacons, Net.DriverList, Net.Favourites, Net.Bounty, Core.Places
 -- Events: Listen RIDE, OWN_ROW; fires -
@@ -10,7 +10,7 @@ W.Module("Kit.Ride", { "Kit.Shell" })
 local K = W.Kit
 local C, L = K.C, W.L
 
-local st = { mode = "open", kind = "All", q = "", place = nil, zone = nil, more = nil, offer = 15000 }
+local st = { cap = {}, mode = "open", kind = "All", q = "", place = nil, zone = nil, more = nil, offer = 15000 }
 K.ride = st
 local TIPS = { { 0, "None", 44 }, { 1000, "10s", 40 }, { 2500, "25s", 40 }, { 5000, "50s", 40 } }
 local KALIMDOR = { [1411] = 1, [1412] = 1, [1413] = 1, [1454] = 1, [1456] = 1, [1457] = 1, [2482] = 1, [2521] = 1, [2652] = 1 }
@@ -40,38 +40,59 @@ local function own()
 end
 W.Listen("OWN_ROW", function() K.Soon() end)
 
+-- Busy, and there is a place in the group: riders are waiting already, or the clickers still have to log in. They take requests
+local function hasRoom(d) return d.state == "busy" and (W.Num(d.seats) or 0) > 0 end
+
+-- The rider stands at this place already: the engine books nobody there (W.Booking.Start, W.RequestRide), so no button offers it
+local function amAt(place) return W.AlreadyAt(place, true) ~= nil end
+
+-- What the rider pays, and how it reads
+local function fareOf(d) return not d.me and W.GuildRideWith(d) and 0 or W.Num(d.price) or 0 end
+local function money(n) return n <= 0 and L["free"] or K.Money(n) end
+
+-- Who stands first among the drivers listed: a favorite, then somebody I have ridden with, then the lot, drawn anew each session. Never the
+-- fare: a list with the cheapest on top has drivers undercut each other for the place.
+local lot, drawn = tostring(math.random(1, 2147483646)), {}
+local function draw(key)
+	if not drawn[key] then drawn[key] = W.EvenNumber(lot .. "|" .. tostring(key)) end
+	return drawn[key]
+end
+local function known(d) return W.IsFav(d.key) and 1 or W.RodeWith(d.key) > 0 and 2 or 3 end
+
 local function drivers()
-	local db, out = K.DB(), {}
+	local db, out, rank = K.DB(), {}, {}
 	local most = tonumber(db.hideAbove) or 0
 	for _, d in ipairs(W.DriversSorted(true)) do
-		if d.key ~= W.myKey and d.dest and d.state ~= "paused" and d.state ~= "closed" and (d.state == "open" or db.showFull == true)
-			and (most <= 0 or most >= 20 or (W.Num(d.price) or 0) <= most * 10000 or W.IsFav(d.key)) then
-			out[#out + 1] = d
+		if d.key ~= W.myKey and d.dest and d.state ~= "paused" and d.state ~= "closed" and (d.state == "open" or hasRoom(d) or db.showFull == true)
+			and (most <= 0 or most >= 20 or fareOf(d) <= most * 10000 or W.IsFav(d.key)) then
+			out[#out + 1], rank[d] = d, known(d)
 		end
 	end
-	out[#out + 1] = own() and W.OwnRow() or nil -- (whatever the filters say: it is there to be found)
-	local quick, favs = db.order == "quick", K.On("favFirst")
 	table.sort(out, function(a, b)
-		if favs then
-			local fa, fb = W.IsFav(a.key) and 1 or 0, W.IsFav(b.key) and 1 or 0
-			if fa ~= fb then return fa > fb end
-		end
+		if rank[a] ~= rank[b] then return rank[a] < rank[b] end
 		local oa, ob = a.state == "open" and 0 or 1, b.state == "open" and 0 or 1
 		if oa ~= ob then return oa < ob end
-		local qa, qb, pa, pb = W.Num(a.queue) or 0, W.Num(b.queue) or 0, W.Num(a.price) or 0, W.Num(b.price) or 0
-		if quick then
-			if qa ~= qb then return qa < qb end
-			if pa ~= pb then return pa < pb end
-		else
-			if pa ~= pb then return pa < pb end
-			if qa ~= qb then return qa < qb end
-		end
-		-- alike: this rider's own steady shuffle, never the alphabet (somebody else sees another order)
-		local ta, tb = W.TieRank(a.key), W.TieRank(b.key)
+		local ta, tb = draw(a.key), draw(b.key)
 		if ta ~= tb then return ta < tb end
 		return tostring(a.key) < tostring(b.key)
 	end)
+	out[#out + 1] = own() and W.OwnRow() or nil -- (whatever the filters say: it is there to be found)
 	return out
+end
+
+-- What a place has for the rider: n drivers besides myself, lo and hi what they ask, and the wait in words
+local function offer(g)
+	local o, wait, busy = { n = 0 }, nil, false
+	for _, d in ipairs(g and g.list or {}) do
+		if not d.me then
+			local f, q = fareOf(d), W.Num(d.queue) or 0
+			o.n, o.lo, o.hi = o.n + 1, math.min(o.lo or f, f), math.max(o.hi or f, f)
+			if d.state == "open" then wait = math.min(wait or q, q) elseif hasRoom(d) then busy = true end
+		end
+	end
+	o.wait = wait and (wait <= 0 and L["no wait"] or W.Plural(wait, "%d waiting", "%d waiting")) or busy and L["busy right now"] or L["group is full"]
+	o.fare = o.n > 0 and (o.lo == o.hi and money(o.lo) or W.Lf("%s to %s", money(o.lo), money(o.hi))) or ""
+	return o
 end
 
 local function groups(list)
@@ -87,8 +108,11 @@ local function groups(list)
 			by[key], out[#out + 1] = g, g
 		end
 		g.list[#g.list + 1] = d
-		local c = W.Num(d.price) or 0
-		if not g.low or c < g.low then g.low = c end
+		if not d.me then
+			g.n = (g.n or 0) + 1
+			local c = fareOf(d)
+			if not g.low or c < g.low then g.low = c end
+		end
 	end
 	table.sort(out, function(a, b)
 		if #a.list ~= #b.list then return #a.list > #b.list end
@@ -110,7 +134,10 @@ local function byZone(list)
 			by[name], out[#out + 1] = z, z
 		end
 		z.places[#z.places + 1] = g
-		if not z.low or g.low < z.low then z.low = g.low end
+		if g.low then
+			z.n = (z.n or 0) + g.n
+			if not z.low or g.low < z.low then z.low = g.low end
+		end
 	end
 	for _, d in ipairs(list) do -- (in the list's own order: favourites and the cheapest first)
 		local p = W.ExactPlace(d.dest)
@@ -127,7 +154,8 @@ end
 
 local function tally(g)
 	if not g then return L["nobody now"] end
-	return W.Lf("%s, from %s", W.Plural(#g.list, "%d warlock", "%d warlocks"), K.Money(g.low))
+	if not g.n then return L["only you"] end
+	return W.Lf("%s, from %s", W.Plural(g.n, "%d warlock", "%d warlocks"), money(g.low))
 end
 
 -- What a search finds: places, and zones by name (some zones have places and are none themselves: Durotar).
@@ -152,7 +180,8 @@ end
 local function waitWords(d)
 	local n = W.Num(d.queue) or 0
 	if d.state == "paused" then return L["Paused"] end -- (only ever the player's own row)
-	if d.state ~= "open" then return L["group is full"] end
+	if d.state ~= "open" and not hasRoom(d) then return L["group is full"] end
+	if n <= 0 and d.state ~= "open" then return L["busy right now"] end
 	if n <= 0 then return L["no wait"] end
 	return W.Plural(n, "%d waiting", "%d waiting")
 end
@@ -166,18 +195,22 @@ local WHY = {
 	gone = "They have just gone offline.", self = "That is you.", active = "You have a ride already.", paused = "They have paused.",
 	group = "Leave your group first, then book.", here = "You are there already.",
 }
+-- the places booked last, for the buttons beside the switch
+local function remember(place)
+	local at = K.DB()
+	at.recent = at.recent or {}
+	for i = #at.recent, 1, -1 do if at.recent[i] == place then table.remove(at.recent, i) end end
+	table.insert(at.recent, 1, place)
+	while #at.recent > 3 do table.remove(at.recent) end
+end
 local function book(d)
 	local r, why = W.RequestRide(d.key)
 	if not r then
 		return K.Toast(why == "purse" and W.Lf("You need %s for this ride.", K.Money(d.price)) or L[WHY[why or ""] or "That did not work. Try another driver."], "warn")
 	end
 	st.booked = r.id
-	K.rideEnd = nil
-	local at = K.DB()
-	at.recent = at.recent or {}
-	for i = #at.recent, 1, -1 do if at.recent[i] == d.dest then table.remove(at.recent, i) end end
-	table.insert(at.recent, 1, d.dest)
-	while #at.recent > 3 do table.remove(at.recent) end
+	K.rideEnd, K.nobody = nil, nil
+	remember(d.dest)
 	-- this account may send no hidden messages: the driver hears of it in the chat, by the player's own Enter
 	if (W.net and W.net.cantSend) or W.ListenOnly() then
 		local text = W.RequestWhisper(d.key)
@@ -186,18 +219,71 @@ local function book(d)
 	W.Drive.Button.Refresh()
 end
 
+-- "Summon me": the drivers there are asked one after another, whoever can come first. most: what the rider pays at most (nil: what the
+-- dearest one shown asks). Who is asked first is Wuber's rule, left as it is (W.DriverList.OpenFor): favorites, then everybody who is free
+-- and asks about as much as the cheapest, shared out evenly among the riders.
+local asking
+function K.SummonTo(place, most)
+	local _, by = groups(drivers())
+	local g = by[W.NormPlace(place)]
+	if W.InGroup() then return K.Toast(L[WHY.group], "warn") end
+	if not most then most = 0 for _, d in ipairs(g and g.list or {}) do if not d.me then most = math.max(most, fareOf(d)) end end end
+	local r, why = W.Booking.Start(place, most, nil, W.Mod("Net.Base").NETK.MAX_PRICE)
+	if r then
+		asking = { place = place, most = most }
+		st.booked, K.rideEnd, K.nobody = r.id, nil, nil
+		remember(place)
+		K.Open("Ride")
+		return W.Drive.Button.Refresh()
+	end
+	-- nobody it asks by itself: a busy driver, one I only know from others, or an account that can't send hidden messages
+	if why == "nobody" or why == "nonet" then
+		for _, d in ipairs(g and g.list or {}) do if not d.me and fareOf(d) <= most then return book(d) end end
+		return K.Toast(g and L["Nobody there takes that little. Raise what you'd pay."] or L["Nobody summons there any more."], "warn")
+	end
+	K.Toast(why == "purse" and W.Lf("You need %s for this ride.", K.Money(g and g.low or most)) or L[WHY[why or ""] or "That did not work. Try another driver."], "warn")
+end
+
+-- Everybody a booking has asked or will: { name, fare, at = "no", "now" or "next", words }
+local GAVE = { busy = "busy with another ride", full = "group is full", closed = "just closed", price = "the fare went up", gone = "gone offline", skipped = "skipped" }
+local function askedRows(B)
+	local out = {}
+	for i, e in ipairs(B.list or {}) do
+		local why, at = B.why and B.why[e.key], not B.active and "no" or i < B.index and "no" or i == B.index and "now" or "next"
+		if B.active or i <= B.index then
+			out[#out + 1] = { key = e.key, name = W.Str(e.driver and e.driver.service) or K.Short(e.name, "driver"), at = at, fare = money(fareOf(e.driver or e)),
+				words = at == "now" and L["asking now"] or at == "next" and L["next"] or why and L[GAVE[why] or "can't take you"] or L["didn't answer"] }
+		end
+	end
+	return out
+end
+-- a booking under way: its state, else nil
+local function asks()
+	local B = W.Booking.State()
+	return B.active and W.ride and W.ride.state == "requesting" and B or nil
+end
+
+function K.RideView(v)
+	if v then K.DB().rideView, st.more = v, nil K.Soon() end
+	return K.DB().rideView == "drivers" and "drivers" or "places"
+end
 function K.ShowDriver(key)
 	local d = W.drivers[key] or W.drivers[W.Key(key) or ""]
 	K.Open("Ride")
 	if d then
-		local p = W.ExactPlace(d.dest)
-		st.q, st.zone, st.place, st.more = "", nil, p and p.name or d.dest, d.key
+		K.RideView("drivers")
+		st.q, st.zone, st.place, st.more = "", nil, nil, d.key
+		local t, p = K.DB().folded, W.ExactPlace(d.dest)
+		local name = p and p.name or d.dest
+		local zone = zoneOf(name) or name
+		if type(t) == "table" then t["open/" .. zone], t["open/" .. zone .. "/" .. name] = nil, nil end -- (not folded away)
 	end
 	K.Soon()
 end
 -- a place's page (a pin on a map was clicked)
 function K.ShowPlace(place)
-	if not W.RideActive() then K.rideEnd = nil end
+	if not W.RideActive() then K.rideEnd, K.nobody = nil, nil end
+	K.RideView("places")
 	st.q, st.zone, st.place, st.more = "", nil, place, nil
 	K.Open("Ride")
 end
@@ -272,7 +358,12 @@ function K.RidePlan()
 	local r = W.ride
 	local p = { marks = {}, color = "wait", look = "wait", title = "", sub = "", rider = true }
 	if not W.RideActive() then
-		local e = K.rideEnd
+		local e, no = K.rideEnd, K.nobody
+		if no and not e then
+			p.title, p.sub = L["Nobody could take you"], W.Plural(#no.rows, "%d warlock asked", "%d warlocks asked")
+			if K.view ~= "open" then p.run, p.step = function() K.Open("Ride") end, "open" end
+			return p
+		end
 		if not e then return nil end
 		p.title = W.Lf("Welcome to %s", W.PlaceLabel(e.dest))
 		p.sub = e.unpaid and L["not paid through Warmo"] or L["have a good one"]
@@ -283,7 +374,9 @@ function K.RidePlan()
 		return p
 	end
 	local who, s = K.Short(r.driver, "driver"), r.state
-	if s == "requesting" then p.title, p.sub = W.Lf("Asking %s", who), L["they answer in a moment"]
+	local B = asks()
+	if B then p.title, p.sub = W.Lf("Asking %s", who), W.Lf("%d of %d, to %s", B.index, #B.list, W.PlaceLabel(B.place))
+	elseif s == "requesting" then p.title, p.sub = W.Lf("Asking %s", who), L["they answer in a moment"]
 	elseif s == "accepted" then
 		local n = W.RidePlace(r)
 		p.title = L["They said yes"]
@@ -317,6 +410,21 @@ local WHYEND = {
 }
 local seen = {}
 W.Listen("RIDE", function(r)
+	local B = W.Booking.State()
+	if asking and not B.active then
+		local a = asking
+		asking = nil
+		if B.status == "nobody" then
+			local no = { place = a.place, most = a.most, rows = askedRows(B) }
+			K.nobody = no
+			W.After(120, function() if K.nobody == no then K.nobody = nil W.Drive.Button.Refresh() K.Soon() end end)
+			if K.view ~= "open" then
+				K.Card({ key = "ride", title = L["Nobody could take you"], text = W.PlaceLabel(a.place), kind = "warn", time = 25, buttons = { { L["Look"], function() K.Open("Ride") end, true } } })
+			end
+			W.Drive.Button.Refresh()
+			return K.Soon()
+		end
+	end
 	if type(r) ~= "table" or not r.id then return end
 	local s = r.state
 	local was = seen.id == r.id and seen.state or nil
@@ -361,22 +469,23 @@ end)
 local W1 = K.WIDE
 local function clear() st.q, st.place, st.zone, st.more = "", nil, nil, nil end
 
--- where: the place they summon to, on a line of its own (a search for a zone)
-local function driverRow(c, x, y, w, d, where)
+-- the place they summon to (not under that place's own heading) and the wait stand under the name, the fare small beside the button
+local function driverRow(c, x, y, w, d, headed)
+	local where = (headed and "" or W.PlaceLabel(d.dest) .. ", ") .. waitWords(d) .. (d.wuberHour and ", " .. L["Wuber Hour"] or "")
 	local open = st.more == d.key
 	local note = K.DriverNote(d)
 	local gift = d.gift and W.Drive.Amenity.Words(d.gift, d.giftMany) or nil
 	if not note then note, gift = gift, nil end -- (the note's line, then one more for the gift)
-	local more = (where and note and 13 or 0) + (gift and 13 or 0)
+	local more = (note and 13 or 0) + (gift and 13 or 0)
 	if open then c:Rect(x - 4, y, w + 8, 98 + more, C.row, 1) end
 	local fav = not d.me and W.IsFav(d.key)
 	local seen, ink
 	if d.me then
 		seen, ink = select(2, own())
-		if seen and (where or note) then more = more + 13 end
+		if seen then more = more + 13 end
 		c:Rect(x - 4, y, w + 8, 40 + more, C.row, 1)
 	end
-	local ny = (where or note or seen) and y + 6 or y + 13 -- nothing to say: the name alone, level with the fare
+	local ny = y + 6
 	c:Slot(x + 2, y + 6, 28, K.Face(d.badge, d.service or d.name), (fav or d.me) and C.gold or K.Badge(d.badge) and C.slot or C.lock)
 	local name = W.Str(d.service) or K.Short(d.name, "driver")
 	local _, _, tw = c:Text(x + 38, ny, 0, name, 12, C.white)
@@ -385,12 +494,11 @@ local function driverRow(c, x, y, w, d, where)
 	local medal, rank = K.Rank(d.rank)
 	if medal then c:Pic(nx - 1, ny, 14, 14, medal) nx = nx + 17 end
 	if fav then c:Pic(nx, ny + 2, 10, 10, "heart", C.gold) nx = nx + 14 end
-	c:Text(nx, ny + 1, math.max(20, x + w - 122 - nx), waitWords(d) .. (d.wuberHour and ", " .. L["Wuber Hour"] or ""), 10, C.muted)
 	local free = not d.me and W.GuildRideWith(d)
-	if where then c:Text(x + 38, y + 21, w - 38 - 122, where, 10, C.body) end
-	if note then c:Text(x + 38, y + 21 + (where and 13 or 0), w - 38 - 122, note, 10, C.note) end
-	if gift then c:Text(x + 38, y + 21 + (where and 13 or 0) + 13, w - 38 - 122, gift, 10, C.note) end
-	c:Text(x + w - 118, y + (free and 6 or 13), 56, free and L["free"] or K.Money(d.price), 12, free and C.good or C.bright, "RIGHT")
+	c:Text(x + 38, y + 21, w - 38 - 122, where, 10, C.grey)
+	if note then c:Text(x + 38, y + 34, w - 38 - 122, note, 10, C.note) end
+	if gift then c:Text(x + 38, y + 47, w - 38 - 122, gift, 10, C.note) end
+	c:Text(x + w - 118, y + (free and 6 or 14), 56, free and L["free"] or money(W.Num(d.price) or 0), free and 12 or 11, free and C.good or C.grey, "RIGHT")
 	if free then c:Text(x + w - 118, y + 21, 56, L["guild"], 10, C.muted, "RIGHT") end
 	if d.me then
 		if seen then c:Text(x + 38, y + 21 + more, w - 38 - 122, seen, 10, ink) end
@@ -402,7 +510,7 @@ local function driverRow(c, x, y, w, d, where)
 	local who = K.Short(d.name, "driver")
 	local hover = who ~= name and (rank and who .. "\n" .. rank or who) or rank
 	c:Hit(x - 4, y, w - 56, 40 + more, function() st.more = not open and d.key or nil end, { key = "row" .. d.key, tip = hover and name, tipText = hover })
-	c:Button(x + w - 54, y + 6, 54, 28, L["Book"], function() book(d) end, { key = "book" .. d.key, off = W.RideActive() })
+	if not W.AlreadyAt(d.dest, d) then c:Button(x + w - 54, y + 6, 54, 28, L["Book"], function() book(d) end, { key = "book" .. d.key, off = W.RideActive() }) end
 	if not open then return 42 + more end
 	local yy = y + 42 + more
 	c:Text(x + 38, yy + 5, 24, L["Tip"], 11, C.muted)
@@ -440,35 +548,54 @@ local function fold(key)
 	end
 end
 
--- a zone's heading that folds what is under it; second result: whether it is open
-local function zoneHead(c, x, y, w, zone, about, key)
-	local open, title = not folded(key), W.PlaceLabel(zone)
+-- a zone's heading that folds what is under it; second result: whether it is open. all: nothing folds (a search)
+local function zoneHead(c, x, y, w, zone, about, key, all)
+	local open, title = all or not folded(key), W.PlaceLabel(zone)
 	c:Pic(x, y + 11, 10, 10, open and "down" or "right", C.slot)
 	local _, _, tw = c:Text(x + 16, y + 9, 0, title, 12, C.gold)
 	c:Text(x + tw + 24, y + 10, w - tw - 24, about or "", 10, C.muted)
 	c:Rect(x, y + 27, w, 1, C.faint, 2)
-	c:Hit(x - 4, y + 2, w + 8, 25, fold(key), { key = "fold" .. key })
+	if not all then c:Hit(x - 4, y + 2, w + 8, 25, fold(key), { key = "fold" .. key }) end
 	return 30, open
 end
 
--- a place under its zone's heading, folding the same way. Folded, it says how many are there.
-local function under(c, x, y, w, g, about, key)
-	local open, title = not folded(key), W.PlaceLabel(g.place)
+-- a place under its zone's heading, folding the same way
+local function under(c, x, y, w, place, about, key, all)
+	local open, title = all or not folded(key), W.PlaceLabel(place)
 	c:Pic(x + 10, y + 8, 8, 8, open and "down" or "right", C.slot)
 	local _, _, tw = c:Text(x + 24, y + 6, 0, title, 11, C.body)
-	c:Text(x + tw + 32, y + 7, w - tw - 32, open and about or tally(g), 10, C.muted)
-	c:Hit(x - 4, y, w + 8, 21, fold(key), { key = "fold" .. key })
-	return 21, open
+	c:Text(x + tw + 32, y + 7, w - tw - 32, about, 10, C.muted)
+	if not all then c:Hit(x - 4, y, w + 8, 21, fold(key), { key = "fold" .. key }) end
+	return 22, open
 end
 
+-- a place: what it has, and the one click that books it. A click on its name is its page, with a limit to what I'd pay.
 local function placeRow(c, x, y, w, p, g)
-	local n = g and #g.list or 0
-	local _, _, tw = c:Text(x + 2, y + 6, 0, W.PlaceLabel(p.name), 12, n > 0 and C.white or C.grey)
-	if p.kind == "dungeon" then c:Text(x + tw + 10, y + 8, 90, L["dungeon"], 10, C.muted) end
-	c:Text(x + w - 190, y + 7, 172, tally(g), 11, n > 0 and C.bright or C.muted, "RIGHT")
-	c:Pic(x + w - 14, y + 8, 11, 11, "right", C.slot)
-	c:Hit(x - 4, y, w + 8, 28, function() st.place, st.q = p.name, "" end, { key = "pl" .. p.name })
-	return 29
+	local o = offer(g)
+	local here = g and o.n == 0
+	local function open() st.place, st.zone, st.q = p.name, nil, "" end
+	if o.n == 0 then
+		local _, _, tw = c:Text(x + 2, y + 6, 0, W.PlaceLabel(p.name), 12, here and C.white or C.grey)
+		if p.kind == "dungeon" then c:Text(x + tw + 10, y + 8, 90, L["dungeon"], 10, C.muted) end
+		c:Text(x + w - 190, y + 7, 172, here and L["only you"] or L["nobody now"], 11, C.muted, "RIGHT")
+		c:Pic(x + w - 14, y + 8, 11, 11, "right", C.slot)
+		c:Hit(x - 4, y, w + 8, 28, open, { key = "pl" .. p.name })
+		return 29
+	end
+	if amAt(p.name) then
+		c:Text(x + 2, y + 6, w - 196, W.PlaceLabel(p.name), 12, C.grey)
+		c:Text(x + w - 190, y + 7, 190, L["You're here"], 11, C.muted, "RIGHT")
+		return 29
+	end
+	c:Text(x + 2, y + 6, w - 196, W.PlaceLabel(p.name), 13, C.white)
+	c:Text(x + 2, y + 23, w - 196, (p.kind == "dungeon" and L["dungeon"] .. ", " or "") .. W.Plural(o.n, "%d warlock", "%d warlocks") .. ", " .. o.wait, 10, C.muted)
+	c:Text(x + w - 190, y + 6, 98, o.fare, 12, C.bright, "RIGHT")
+	c:Text(x + w - 190, y + 23, 98, L["Set limit"], 10, C.grey, "RIGHT")
+	c:Hit(x - 4, y, w - 84, 41, open, { key = "pl" .. p.name, tip = W.PlaceLabel(p.name), tipText = L["Click to set the most you'd pay"] })
+	c:Button(x + w - 84, y + 7, 84, 27, L["Summon me"], function() K.SummonTo(p.name) end, { key = "go" .. p.name, off = W.RideActive(), tip = L["Summon me"],
+		tipText = o.n > 1 and W.Lf("Asks the drivers there one after another. You pay %s at most.", money(o.hi)) or nil })
+	c:Rect(x, y + 41, w, 1, C.faint, 2)
+	return 43
 end
 
 -- What an ask for a zone goes out as: its first town (or city), else its first dungeon. The network takes no whole zones: every
@@ -511,12 +638,35 @@ end
 
 local function usable(p) return W.PlaceUsable(p) end
 
+-- a place's page: the same click with a limit
+local function limits(c, x, y, w, place, o)
+	if amAt(place) then
+		c:Box(x, y, w, 40, C.well, C.faint)
+		c:Text(x + 12, y + 13, w - 24, L["You're here"], 13, C.white)
+		return 48
+	end
+	local th = (o.n > 1 and 28 or 15) + 2 * K.TextPlus()
+	c:Box(x, y, w, 77 + th, C.well, C.edge)
+	c:Text(x + 12, y + 31, w - 24, o.n > 1 and L["Asks one at a time: your favorites first, then whoever is free. Fares close to the cheapest count the same."] or L["Asks the one driver there."], 11, C.grey, "LEFT", true)
+	c:Text(x + 12, y + 11, w - 24, W.Plural(o.n, "%d warlock", "%d warlocks") .. ", " .. o.fare .. ", " .. o.wait, 13, C.white)
+	local by = y + 31 + th + 9
+	c:Text(x + 12, by + 7, 64, L["Pay up to"], 11, C.body)
+	c:Coins("cap" .. place, x + 78, by + 2, 24, st.cap[place] or o.hi, function(copper) st.cap[place] = copper end)
+	c:Button(x + w - 122, by, 110, 28, L["Summon me"], function()
+		c:CoinsNow("cap" .. place)
+		K.SummonTo(place, st.cap[place])
+	end, { on = true, key = "go" .. place, size = 13, off = W.RideActive() })
+	return 85 + th
+end
+
 local function finding(f, c)
+	local view = K.RideView()
+	local people = view == "drivers" and not st.place and not st.zone
 	local x, w = 14, W1 - 28
 	local y = 40
 	c:Box(x, y, w, 32, C.black, C.soft)
 	c:Pic(x + 9, y + 9, 14, 14, "search", C.slot)
-	local box = c:Edit("q", x + 26, y + 1, w - 28 - (st.q ~= "" and 24 or 0), 30, { hint = L["Where to? Town, dungeon, zone or driver"], text = st.q, size = 13, max = 40,
+	local box = c:Edit("q", x + 26, y + 1, w - 28 - (st.q ~= "" and 24 or 0), 30, { hint = people and L["Find a driver by name or place"] or L["Where to? Town, dungeon, zone or driver"], text = st.q, size = 13, max = 40,
 		change = function(t) st.q, st.place, st.zone = t, nil, nil end })
 	box.kitEdge:Paint(nil)
 	if st.q ~= "" then c:Button(x + w - 28, y + 4, 24, 24, nil, function() clear() box:SetText("") box:ClearFocus() end, { icon = "x", bare = true, ink = C.slot, iconSize = 12, key = "clear" }) end
@@ -539,11 +689,11 @@ local function finding(f, c)
 		local z, p = zoneOf(st.place or "")
 		if p and p.kind == "zone" then st.zone, st.place = z, nil end
 	end
-	local at = st.place or st.zone
-	if at and not seek then
+	local page = st.place or st.zone
+	if page and not seek then
 		c:Button(x - 2, y, 24, 26, nil, function() if st.place then st.place = nil else st.zone = nil end end, { icon = "back", bare = true, ink = C.slot, iconSize = 14, key = "back" })
-		c:Text(x + 24, y + 2, w - 24, W.PlaceLabel(at), 17, C.gold)
-		local zone, p = zoneOf(at)
+		c:Text(x + 24, y + 2, w - 24, W.PlaceLabel(page), 17, C.gold)
+		local zone, p = zoneOf(page)
 		y = y + 26
 		if st.place and zone and zone ~= st.place then
 			local _, _, tw = c:Text(x + 24, y, 0, W.PlaceLabel(zone), 11, C.edge)
@@ -553,28 +703,29 @@ local function finding(f, c)
 			c:Text(x + 24, y, 200, L["dungeon"], 11, C.muted)
 			y = y + 18
 		end
-	elseif not seek then
-		c:Seg(x, y, 26, { { "open", L["Open now"], 74 }, { "all", L["All places"], 70 } }, st.mode, function(v) st.mode = v end)
+	elseif people or not seek then
+		c:Seg(x, y, 26, { { "places", L["Places"], 74 }, { "drivers", L["Drivers"], 74 } }, view, function(v) clear() st.mode = "open" K.RideView(v) end)
 		local rx = x + w
 		for _, name in ipairs(K.DB().recent or {}) do
 			local label = W.PlaceLabel(name)
-			local bw = math.min(110, #label * 6 + 16)
-			if rx - bw > x + 152 then
+			local bw = math.min(110, #label * (6 + K.TextPlus() * 0.5) + 16)
+			if rx - bw > x + 152 and not amAt(name) then
 				rx = rx - bw
-				c:Button(rx, y, bw, 26, label, function() st.place = name end, { size = 11, ink = C.body, key = "rec" .. name })
+				c:Button(rx, y, bw, 26, label, function() clear() st.place = name end, { size = 11, ink = C.body, key = "rec" .. name })
 				rx = rx - 6
 			end
 		end
 		y = y + 32
-		if st.mode == "all" then
-			c:Seg(x, y, 24, { { "All", L["All"], 40 }, { "Kalimdor", L["Kalimdor"], 74 }, { "Eastern Kingdoms", L["Eastern Kingdoms"], 124 }, { "Dungeons", L["Dungeons"], 80 } }, st.kind, function(v) st.kind = v end)
+		if st.mode == "all" and not people then
+			c:Button(x - 2, y, 24, 24, nil, function() st.mode = "open" end, { icon = "back", bare = true, ink = C.slot, iconSize = 14, key = "allback" })
+			c:Seg(x + 26, y, 24, { { "All", L["All"], 40 }, { "Kalimdor", L["Kalimdor"], 74 }, { "Eastern Kingdoms", L["Eastern Kingdoms"], 124 }, { "Dungeons", L["Dungeons"], 80 } }, st.kind, function(v) st.kind = v end)
 			y = y + 30
 		end
 	end
 	local s = f.list
 	s:ClearAllPoints()
 	s:SetPoint("TOPLEFT", f, "TOPLEFT", x, -y)
-	s:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -4, 10)
+	s:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -4, K.ROWUP)
 	s:Show()
 	local l, lw = s.c, w - 8
 	l:Begin()
@@ -584,26 +735,48 @@ local function finding(f, c)
 	local function of(name) return by[W.NormPlace(name)] end
 	local zs, inZone = byZone(list)
 	local hush -- the zone the "nobody" box is for, or the one searched for: sellers heard in chat are told of there too
-	local function rows(g, x) for _, d in ipairs(g.list) do y = y + driverRow(l, 4 + (x or 0), y, lw - 4 - (x or 0), d) end end
-	local function spots(z)
-		for _, g in ipairs(z.places) do
-			local _, p = zoneOf(g.place)
-			local h, open = 0, true
-			if g.place ~= z.zone then h, open = under(l, 4, y, lw - 4, g, p and p.kind == "dungeon" and L["dungeon"] or "", "open/" .. z.zone .. "/" .. g.place) end
-			y = y + h
-			if open then rows(g, g.place ~= z.zone and 10 or 0) end
+	-- the places of a list, each with its button; where I stand comes last
+	local function spots(list)
+		local mine
+		local function one(g)
+			local p = W.ExactPlace(g.place)
+			y = y + placeRow(l, 4, y, lw - 4, p and p.name == g.place and p or { name = g.place }, g)
 		end
+		for _, g in ipairs(list) do if not mine and amAt(g.place) then mine = g else one(g) end end
+		if mine then one(mine) end
 	end
 	local function toZone(name) return function() st.zone, st.place, st.q = name, nil, "" end end
-	local function flat(ds, zone)
-		for _, d in ipairs(ds) do
-			local p = W.ExactPlace(d.dest)
-			local name = p and p.name or d.dest
-			y = y + driverRow(l, 4, y, lw - 4, d, name ~= zone and W.PlaceLabel(name) or nil)
-		end
-	end
+	local function flat(ds) for _, d in ipairs(ds) do y = y + driverRow(l, 4, y, lw - 4, d) end end
 	local function places(all) for _, p in ipairs(all) do y = y + placeRow(l, 4, y, lw - 4, p, of(p.name)) end end
-	if seek then
+	if people then
+		-- by zone, then by place. At a place my own row, my favorites, who I've ridden with, and the others as the lot has it (drivers())
+		local q, some, shown = seek and st.q:lower(), {}, 0
+		for _, d in ipairs(list) do
+			local at = W.PlaceLabel(d.dest) .. " " .. (zoneOf(d.dest) or "") .. " " .. d.dest
+			if not q or ((d.service or "") .. " " .. d.name .. " " .. at):lower():find(q, 1, true) then
+				shown = shown + 1
+				if d.me then table.insert(some, 1, d) else some[#some + 1] = d end
+			end
+		end
+		local function count(g) return g.n and W.Plural(g.n, "%d warlock", "%d warlocks") or L["only you"] end
+		for _, z in ipairs((byZone(some))) do
+			local h, open = zoneHead(l, 4, y, lw - 4, z.zone, count(z), "open/" .. z.zone, q)
+			y = y + h
+			for _, g in ipairs(open and z.places or {}) do
+				local sub, show = g.place ~= z.zone, true -- (somebody who says no more than the zone stands right under it)
+				if sub then
+					h, show = under(l, 4, y, lw - 4, g.place, amAt(g.place) and L["You're here"] or count(g), "open/" .. z.zone .. "/" .. g.place, q)
+					y = y + h
+				end
+				for _, d in ipairs(show and g.list or {}) do y = y + driverRow(l, sub and 14 or 4, y, lw - (sub and 14 or 4), d, true) end
+			end
+			y = y + 6
+		end
+		if shown == 0 then
+			local _, th = l:Text(20, 30, lw - 40, q and L["No place or driver by that name."] or W.AskingDrivers() and L["Looking for warlocks..."] or L["Nobody is open right now."], 12, C.grey, "CENTER", true)
+			y = 46 + th
+		end
+	elseif seek then
 		local found, zones = search(st.q)
 		local q, hits = st.q:lower(), {}
 		for _, d in ipairs(list) do
@@ -620,7 +793,7 @@ local function finding(f, c)
 		else
 			for _, z in ipairs(zones) do
 				y = y + section(l, 4, y, lw - 4, W.PlaceLabel(z), tally(inZone[z]), not inZone[z] and toZone(z) or nil)
-				if inZone[z] then flat(inZone[z].list, z) end
+				if inZone[z] then spots(inZone[z].places) end
 				y = y + 6
 			end
 		end
@@ -634,29 +807,33 @@ local function finding(f, c)
 		end
 	elseif st.place then
 		local g = of(st.place)
-		if g then rows(g) else y = y + 4 + nobody(l, 4, y + 4, lw - 6, st.place) end
+		local o = offer(g)
+		if o.n > 0 then y = y + 2 + limits(l, 4, y + 2, lw - 6, st.place, o) else y = y + 4 + nobody(l, 4, y + 4, lw - 6, st.place) end
+		for _, d in ipairs(g and g.list or {}) do if d.me then y = y + driverRow(l, 4, y, lw - 4, d) end end
 		local zone = zoneOf(st.place)
 		local near = {}
 		for _, o in ipairs(gs) do if W.NormPlace(o.place) ~= W.NormPlace(st.place) and zone and zoneOf(o.place) == zone then near[#near + 1] = o end end
-		for _, o in ipairs(near) do
-			y = y + section(l, 4, y + 6, lw - 4, W.PlaceLabel(o.place), L["close by"], function() st.place = o.place end) + 6
-			rows(o)
+		if #near > 0 then
+			y = y + section(l, 4, y + 6, lw - 4, L["Close by"]) + 6
+			spots(near)
 		end
 	elseif st.zone then
 		hush = st.zone
-		if inZone[st.zone] then spots(inZone[st.zone]) else y = y + 4 + nobody(l, 4, y + 4, lw - 6, st.zone, true) end
+		if inZone[st.zone] then spots(inZone[st.zone].places) else y = y + 4 + nobody(l, 4, y + 4, lw - 6, st.zone, true) end
 	elseif st.mode == "open" then
 		if #gs == 0 then
 			local asking = W.AskingDrivers and W.AskingDrivers()
-			l:Text(20, 30, lw - 40, asking and L["Looking for warlocks..."] or L["Nobody is open right now. Pick a place under All places, and Warmo tells you when somebody comes."], 12, C.grey, "CENTER", true)
+			l:Text(20, 30, lw - 40, asking and L["Looking for warlocks..."] or L["Nobody is open right now. Pick a place below, and Warmo tells you when somebody comes."], 12, C.grey, "CENTER", true)
 			y = 90
 		end
-		for _, z in ipairs(zs) do
-			local h, open = zoneHead(l, 4, y, lw - 4, z.zone, tally(z), "open/" .. z.zone)
-			y = y + h
-			if open then spots(z) end
-			y = y + 4
+		spots(gs)
+		y = y + 6 + section(l, 4, y + 6, lw - 4, L["Everywhere else"], L["nobody there now"]) + 6
+		local bx = 4
+		for _, k in ipairs({ { "Kalimdor", 84 }, { "Eastern Kingdoms", 134 }, { "Dungeons", 90 } }) do
+			l:Button(bx, y, k[2], 26, L[k[1]], function() st.mode, st.kind = "all", k[1] end, { size = 11, ink = C.body, key = "kind" .. k[1] })
+			bx = bx + k[2] + 6
 		end
+		y = y + 30
 	else
 		local zones, order = {}, {}
 		for _, p in ipairs(W.PLACES) do
@@ -689,8 +866,9 @@ local function finding(f, c)
 	-- warlocks who only advertise in chat: no addon there, so a whisper it is
 	local H = W.Heard
 	local heard = {}
-	if H and (hush or not seek and (st.place or st.mode == "open")) then
-		for _, r in ipairs(H.List()) do if hush and r.place and zoneOf(r.place) == hush or not hush and (not st.place or r.place and W.SamePlace(r.place, st.place)) then heard[#heard + 1] = r end end
+	if H and (hush or people or not seek and (st.place or st.mode == "open" and #gs == 0)) then
+		local q = people and seek and st.q:lower()
+		for _, r in ipairs(H.List()) do if q and not (r.name .. " " .. W.PlaceLabel(r.place or "")):lower():find(q, 1, true) then r = {} end if r.key and ( hush and r.place and zoneOf(r.place) == hush or not hush and (not st.place or r.place and W.SamePlace(r.place, st.place))) then heard[#heard + 1] = r end end
 	end
 	if #heard > 0 then
 		y = y + 8 + section(l, 4, y + 8, lw - 4, L["Heard in chat"], L["they don't have the addon"])
@@ -712,22 +890,87 @@ local function finding(f, c)
 	l:End()
 	s:Fit(lw, y + 10)
 	-- another list: from its top
-	local sig = table.concat({ st.mode, st.kind, tostring(st.place), tostring(st.zone), seek and st.q or "" }, "|")
+	local sig = table.concat({ view, st.mode, st.kind, tostring(st.place), tostring(st.zone), seek and st.q or "" }, "|")
 	if st.sig ~= sig then
 		st.sig = sig
 		s:To(0)
 	end
 end
 
+-- who was asked, one row each
+local function askedList(c, y, rows)
+	for i, r in ipairs(rows) do
+		if i > 6 then break end
+		local on = r.at == "now"
+		if on then c:Rect(14, y, W1 - 28, 40, C.row, 1) end
+		c:Slot(24, y + 6, 28, K.Letter(r.name), on and C.gold or C.slot)
+		c:Text(62, y + 6, W1 - 200, r.name, 13, on and C.white or r.at == "no" and C.muted or C.body)
+		c:Text(62, y + 23, W1 - 200, r.words, 10, on and C.bright or C.muted)
+		if r.at == "no" then c:Pic(W1 - 116, y + 15, 10, 10, "x", C.muted) end
+		c:Text(W1 - 94, y + 14, 70, r.fare, 12, r.at == "no" and C.muted or C.bright, "RIGHT")
+		y = y + 42
+	end
+	return y
+end
+
+-- "Summon me" is asking
+local function askView(c, B)
+	local r = W.ride
+	c:Text(10, 66, W1 - 20, W.Lf("Asking %s", K.Short(r.driver, "driver")), 20, C.gold, "CENTER")
+	local left = math.max(0, math.ceil(W.Mod("Net.Base").NETK.BOOK_STEP - (GetTime() - (r.at or GetTime()))))
+	c:Text(10, 91, W1 - 20, W.Plural(left, "%d second left to answer", "%d seconds left to answer"), 11, C.grey, "CENTER")
+	c:Pic(60, 114, W1 - 120, 14, "divider")
+	c:Text(10, 138, W1 - 20, W.Lf("%s, up to %s", W.PlaceLabel(B.place), money(B.maxCopper or 0)), 15, C.white, "CENTER")
+	local y = askedList(c, 170, askedRows(B))
+	c:Text(20, y + 12, W1 - 40, L["You can close the window. The orb keeps you posted."], 11, C.muted, "CENTER")
+	local x, by, half, h = K.ROWX, K.ROW, K.ROWHALF, K.ROWH
+	local more = B.index < #B.list
+	if more then c:Button(x, by, half, h, L["Ask the next one now"], function() W.Booking.Next() W.Drive.Button.Refresh() end, { key = "asknext" }) end
+	c:Button(more and x + half + 6 or x, by, more and half or K.ROWW, h, L["Cancel"], function() asking = nil W.Booking.Cancel() W.Drive.Button.Refresh() end, { key = "askoff" })
+end
+
+-- ... and nobody came of it
+local function nobodyView(c, no)
+	c:Button(12, 40, 24, 26, nil, function() K.nobody = nil W.Drive.Button.Refresh() end, { icon = "back", bare = true, ink = C.slot, iconSize = 14, key = "back" })
+	c:Text(10, 66, W1 - 20, L["Nobody could take you"], 20, C.gold, "CENTER")
+	c:Text(10, 91, W1 - 20, W.Plural(#no.rows, "%d warlock asked", "%d warlocks asked"), 11, C.grey, "CENTER")
+	c:Pic(60, 114, W1 - 120, 14, "divider")
+	c:Text(10, 138, W1 - 20, W.Lf("%s, up to %s", W.PlaceLabel(no.place), money(no.most)), 15, C.white, "CENTER")
+	local y = askedList(c, 166, no.rows) + 6
+	local B, on = W.Bounty, W.IsWatched(no.place)
+	local can = B and B.Place(no.place)
+	c:Box(14, y, W1 - 28, can and 72 or 40, C.well, C.faint)
+	c:Text(26, y + 14, W1 - 170, L["Tell me when somebody can"], 11, C.body)
+	c:Button(W1 - 124, y + 7, 98, 26, on and L["Waiting"] or L["Tell me"], function() W.ToggleWatch(no.place) end, { on = on, key = "watch" })
+	if can then
+		local mine = B.Mine()
+		local here = mine and B.IsFor(no.place)
+		c:Text(26, y + 46, 100, L["Say what I'd pay"], 11, C.body)
+		if here then c:Text(W1 - 218, y + 45, 88, K.Money(mine.copper), 12, C.bright, "RIGHT")
+		else c:Coins("offer", W1 - 130 - K.COINS, y + 40, 24, st.offer, function(copper) st.offer = math.max(W.MIN_PRICE, copper) end) end
+		c:Button(W1 - 124, y + 39, 98, 26, here and L["Stop asking"] or L["Ask drivers"], function()
+			if here then return B.Cancel() end
+			c:CoinsNow("offer")
+			if not B.Pin(no.place, st.offer) then K.Toast(L["That did not work."], "warn") end
+		end, { on = here, key = "ask" })
+	end
+	local x, by, half, h = K.ROWX, K.ROW, K.ROWHALF, K.ROWH
+	c:Button(x, by, half, h, L["Ask them again"], function() K.SummonTo(no.place, no.most) end, { on = true, key = "again" })
+	c:Button(x + half + 6, by, half, h, L["See who is open"], function() K.nobody = nil clear() K.RideView("drivers") W.Drive.Button.Refresh() end, { key = "seeopen" })
+end
+
 local function rideView(f, c)
 	f.list:Hide()
+	local B = asks()
+	if B then return askView(c, B) end
+	if K.nobody and not K.rideEnd and not W.RideActive() then return nobodyView(c, K.nobody) end
 	local r = W.RideActive() and W.ride or K.rideEnd
 	local over = not W.RideActive()
 	local w = K.words or {}
 	c:Text(10, 66, W1 - 20, w.title or "", 20, C.gold, "CENTER")
 	c:Text(10, 91, W1 - 20, w.sub or "", 11, C.grey, "CENTER")
 	c:Pic(60, 114, W1 - 120, 14, "divider")
-	c:Text(10, 142, W1 - 20, W.PlaceLabel(r.dest) .. ", " .. ((r.guildRide or r.gifted) and L["free"] or K.Money(r.price)), 15, C.white, "CENTER")
+	c:Text(10, 142, W1 - 20, W.PlaceLabel(r.dest) .. ", " .. ((r.guildRide or r.gifted) and L["free"] or money(W.Num(r.price) or 0)), 15, C.white, "CENTER")
 	local d = W.drivers[r.driverKey or ""]
 	local _, _, tw = c:Text(10, 164, W1 - 20, W.Str(r.service) or K.Short(r.driver, "driver"), 12, C.grey, "CENTER")
 	if d and K.Badge(d.badge) then c:Slot((W1 - tw) / 2 - 28, 160, 22, K.Face(d.badge)) end
@@ -748,9 +991,9 @@ local function rideView(f, c)
 			c:Text(30, 296, 40, L["Tip"], 12, C.muted)
 			c:Seg(62, 291, 26, TIPS, tip(), function(v) K.DB().tip = v W.Drive.Button.Refresh() end)
 			c:Text(30, 328, W1 - 60, W.FareSteps(due(r)), 11, C.grey, "LEFT", true)
-			c:Button(16, K.TALL - K.HEAD - 44, W1 - 32, 30, L["End this ride"], function() W.EndRide("rider") end, { tip = L["When you have paid another way."] })
+			c:Button(K.ROWX, K.ROW, K.ROWW, K.ROWH, L["End this ride"], function() W.EndRide("rider") end, { tip = L["When you have paid another way."] })
 		else
-			c:Button(16, K.TALL - K.HEAD - 44, W1 - 32, 30, L["Cancel ride"], function() W.CancelRide() W.Drive.Button.Refresh() end)
+			c:Button(K.ROWX, K.ROW, K.ROWW, K.ROWH, L["Cancel ride"], function() W.CancelRide() W.Drive.Button.Refresh() end)
 		end
 		return
 	end
@@ -764,11 +1007,11 @@ local function rideView(f, c)
 			if not r.rated then c:Hit(sx, 314, 34, 34, function() W.Rate(i) end, { key = "star" .. i, tip = W.Plural(i, "%d star", "%d stars") }) end
 		end
 	end
-	local fav, y = W.IsFav(r.driverKey), K.TALL - K.HEAD - 82
-	c:Button(16, y, W1 - 32, 32, fav and L["In your favorites"] or L["Add to my favorites"], function() W.ToggleFav(r.driverKey) end, { on = fav, key = "fav" })
+	local fav, y = W.IsFav(r.driverKey), K.ROW
+	c:Button(14, y - K.ROWH - 6, W1 - 28, K.ROWH, fav and L["In your favorites"] or L["Add to my favorites"], function() W.ToggleFav(r.driverKey) end, { on = fav, key = "fav" })
 	local function done() K.rideEnd = nil clear() W.Drive.Button.Refresh() end
-	c:Button(16, y + 38, (W1 - 38) / 2, 32, L["Block driver"], function() W.HideDriver(r.driverKey, true) done() end)
-	c:Button(16 + (W1 - 38) / 2 + 6, y + 38, (W1 - 38) / 2, 32, L["Done"], done)
+	c:Button(K.ROWX, y, K.ROWHALF, K.ROWH, L["Block driver"], function() W.HideDriver(r.driverKey, true) done() end)
+	c:Button(K.ROWX + K.ROWHALF + 6, y, K.ROWHALF, K.ROWH, L["Done"], done)
 end
 
 K.Page("Ride", function(f, c)

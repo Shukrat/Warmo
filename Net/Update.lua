@@ -1,39 +1,27 @@
 -- Module: Net.Update
--- Purpose: "A newer Wuber is out" (round 11). Learns other players' Wuber versions from
---   messages that already arrive (driver beacons D field 11, ride requests R field 6, crew HI field
---   3: no new traffic), trusts a newer one when the founder says it (W.IsFounder on the message's
---   real sender key, never a name in a payload) or when a third of the players who said a newer one in the last 24 h (2 at
---   least) said it or higher (2.9.6: that may lower a saved one too; never one more than U.AHEAD above ours in its first
---   number; the founder's word goes before others'), keeps it in WarmoDB.newer = { ver, at, sure, told }, and says so in one
---   line in the player's own chat window once the player is idle (2.9.19: no toast): once per session, and at most once a day
---   per account (told = { ver, at }, the last line; a still newer version may be told the same day). /wuber updates off
---   (WarmoDB.updateNotes, nil = on) turns the line off. A saved version not heard again for 14 days is forgotten.
+-- Purpose: "A newer Warmo is out". Warmo's own version goes behind Wuber's fields in the messages that are sent anyway (W.WarmoTag: driver
+--   beacons D field 37, questions Q field 12; no new traffic). A newer one is believed when a third of the players who said a newer one in
+--   the last 24 h (2 at least) said it or higher, never one more than U.AHEAD above ours in its first number. It is kept in
+--   WarmoDB.newerWarmo = { ver, at, told } and said in one line in the player's own chat window once the player is idle: once per
+--   session, and at most once a day per account (told = { ver, at }, the last line; a still newer version may be told the same day).
+--   Settings > Look (WarmoDB.updateNotes, nil = on) turns the line off. A saved version not heard again for 14 days is forgotten.
+--   Wuber's versions are not looked at: 4.2.0 is its last, and a newer Wuber is no newer Warmo (W.HeardVersion does nothing).
 --   And the one line in the player's own chat window at Christmas (WarmoDB.xmasSaid: when it was last said).
--- API: W.ParseVersion, W.CompareVersions, W.HeardVersion, W.NewerVersion, W.UPDATE_URL, Mod.Why, Mod.Christmas
---   Why(): nil, or the line /wuber why prints while a known newer version's notice is held back; read-only.
--- Internals: U, parse, parseCompare, splitChunks, comparePre, mine, news, saved, trust, agreed, prune, forgetAbove, busy, noticeOn, toldToday, tryNotice, schedule; for
+-- API: W.ParseVersion, W.CompareVersions, W.HeardWarmo, W.HeardVersion, W.NewerVersion, W.WarmoPeople, W.UPDATE_URL, Mod.Why, Mod.Christmas
+-- Internals: U, parse, parseCompare, splitChunks, comparePre, mine, news, saved, trust, agreed, prune, busy, noticeOn, toldToday, tryNotice, schedule; for
 --   tests: Mod.count, Mod.shown, Mod.tryNotice, Mod.U
 -- Uses: (none)
 -- Later: UI.Toasts (UI.ToastShowing), Net.Rides (W.RideActive), Drive.Queue (DR.Busy)
 -- Events: listens Listen SETTINGS (updateNotes), login; fires NEWER_VERSION
--- Standalone: no
--- Test: tests/net/update_test.lua
--- From: new in round 11
+-- Check: Dev/smoke_version.lua
+-- From: Wuber's round 11; for Warmo's own version since 1.0.4
 --
--- Who is believed: Net.Inbox, Net.Requests and Drive.Team pass the key of the message's sender (the
--- game's own sender field). A version newer than ours from one ordinary player is only remembered
--- (at most U.MAX players, each for U.KEEP seconds); a second player saying it (or higher) makes it
--- trusted. With more than six such players a third of them must say it or higher (2.9.6), and what they say now stands in
--- for what is saved, higher or lower. What the founder said (sure = when) others never lower, nor raise for U.KEEP
--- seconds. Nothing is sent, nothing plays a sound, and the saved part is one small table.
--- Crew windows are usually one person's own characters: two of them count as two players (the brief
--- allows it; the founder's word or two senders is the rule).
--- Release rule: the founder's characters announce their own W.VERSION to every EU-PvE player, so bump
--- W.VERSION to a plain number only in the build that goes up on CurseForge; a test build says
--- "a.b.c-dev", which parse() rejects: nothing here runs for it, and a peer's "-dev" is never heard.
--- Test installs: the build the maintainer looks at in the game keeps the plain number (Leylines reads it), so it is
--- marked instead (W.IsTestBuild, Core.Base): such a build sends W.WireVersion ("a.b.c-dev", ignored above by older
--- copies) and, while marked, does not take the founder's word alone: two different players are needed.
+-- Who is believed: Net.Inbox passes the key of the message's sender (the game's own sender field). A version newer than ours from one
+-- player is only remembered (at most U.MAX players, each for U.KEEP seconds); a second player saying it (or higher) makes it trusted. With
+-- more than six such players a third of them must say it or higher, and what they say now stands in for what is saved, higher or lower.
+-- Nothing is sent, nothing plays a sound, and the saved part is one small table.
+-- Release rule: the version is the toc's "## Version". A copy with "## X-Wuber-Test-Build: 1" in its toc, or a version that is not three
+-- numbers, says none.
 
 local _, W = ...
 local Mod = W.Module("Net.Update", {})
@@ -41,7 +29,7 @@ local Mod = W.Module("Net.Update", {})
 local U = {
 	KEEP = 86400,  -- a player's report counts for 24 h
 	MAX = 50,      -- at most 50 players remembered (a new one pushes out the oldest report)
-	NEED = 2,      -- different players needed (the founder alone is enough) ...
+	NEED = 2,      -- different players needed ...
 	SHARE = 1 / 3, -- ... and this share of those who said a newer version than ours
 	FIRST = 20,    -- seconds after login before a saved notice may show
 	SOON = 5,      -- seconds after a newer version is first trusted
@@ -49,7 +37,7 @@ local U = {
 	DAY = 86400,   -- the line comes at most once in this long, on all of the account's characters
 	RETRY = 15,    -- while in combat, on a ride or summoning: look again this often
 	AHEAD = 1,     -- a version is believed up to this many above ours in its first number
-	URL = "curseforge.com/wow/addons/wuber",
+	URL = "curseforge.com/wow/addons/warmo",
 }
 Mod.U = U
 W.UPDATE_URL = U.URL
@@ -135,9 +123,9 @@ function W.CompareVersions(a, b)
 	return comparePre(pa, pb)
 end
 
--- this copy's version as a number (nil: W.VERSION isn't one, and nothing here runs)
+-- this copy's version as a number (nil: the toc's isn't one, and nothing here runs)
 local function mine()
-	local _, n = parse(W.VERSION)
+	local _, n = parse(W.WarmoVersion())
 	return n
 end
 
@@ -155,14 +143,14 @@ end
 -- The saved newer version, while it is still news to this copy (updated, or one that cannot be: it is cleared).
 local function saved()
 	local d = W.db
-	if type(d) ~= "table" or d.newer == nil then return nil end
-	local s, v, n = d.newer, nil, nil
+	if type(d) ~= "table" or d.newerWarmo == nil then return nil end
+	local s, v, n = d.newerWarmo, nil, nil
 	if type(s) == "table" then v, n = parse(s.ver) end
 	local my = mine()
 	local at = type(s) == "table" and W.Num(s.at) or nil
 	local t = wall()
 	if not (v and my and news(n, my)) or not at or (t > 0 and t - at > U.FORGET) then
-		d.newer = nil
+		d.newerWarmo = nil
 		return nil
 	end
 	return v, n
@@ -172,7 +160,6 @@ end
 function W.NewerVersion() return (saved()) end
 
 local function noticeOn()
-	if true then return false end -- (a newer Wuber is no newer Warmo)
 	local d = W.db
 	return type(d) == "table" and d.updateNotes ~= false
 end
@@ -190,7 +177,7 @@ local function busy()
 end
 
 local shown, waiting = false, false
-local told -- the last line, { ver, at }: WarmoDB.newer.told, read at login and saved again with every newer version
+local told -- the last line, { ver, at }: WarmoDB.newerWarmo.told, read at login and saved again with every newer version
 local schedule
 
 -- version n was told less than a day ago, here or on another character (a newer one than was told may come)
@@ -212,7 +199,7 @@ local function tryNotice()
 	end
 	W.Print(W.Lf("Wuber %s is out. Get it on CurseForge.", v))
 	told = { ver = v, at = wall() }
-	W.db.newer.told = told
+	W.db.newerWarmo.told = told
 	shown = true
 	return true
 end
@@ -226,21 +213,17 @@ schedule = function(secs)
 	end)
 end
 
--- What the players agree on now (or, founder: the founder's word) stands in for what is saved, higher or lower; only the
--- founder's own word is never lowered by others, nor raised for U.KEEP seconds.
-local function trust(v, n, founder)
+-- What the players agree on now stands in for what is saved, higher or lower.
+local function trust(v, n)
 	local d = W.db
 	if type(d) ~= "table" then return end
 	local t = wall()
 	local _, have = saved()
 	if have == n then
-		d.newer.at = t -- heard again: kept another 14 days
-		if founder then d.newer.sure = t end
+		d.newerWarmo.at = t -- heard again: kept another 14 days
 		return
 	end
-	local sure = have and not founder and W.Num(d.newer.sure)
-	if sure and (n < have or math.abs(t - sure) < U.KEEP) then return end
-	d.newer = { ver = v, at = t, sure = founder and t or nil, told = told }
+	d.newerWarmo = { ver = v, at = t, told = told }
 	W.Fire("NEWER_VERSION", v)
 	schedule(U.SOON)
 end
@@ -269,33 +252,36 @@ local function agreed()
 	return e.v, e.n
 end
 
--- The founder's version is the newest there is: reports of a higher one are forgotten (they count again when said again).
-local function forgetAbove(n)
-	for k, e in pairs(heard) do
-		if e.n > n then
-			heard[k] = nil
-			count = count - 1
-		end
-	end
+-- Who runs Warmo, of those heard since login: key -> { v, at } (a Warmo before 1.0.4 looks like a Wuber 4.2.0)
+local people, nPeople = {}, 0
+U.PEOPLE = 1000
+-- How many they are, and { { version, how many }, ... }, the newest first.
+function W.WarmoPeople()
+	local by, out = {}, {}
+	for _, p in pairs(people) do by[p.v] = (by[p.v] or 0) + 1 end
+	for v, n in pairs(by) do out[#out + 1] = { v, n } end
+	table.sort(out, function(a, b) return (W.CompareVersions(a[1], b[1]) or 0) > 0 end)
+	return nPeople, out
 end
 
--- W.HeardVersion(key, ver): a message from the player with this key (the game's sender) said this
--- version. true when it was newer than ours and counted.
-function W.HeardVersion(key, ver)
+function W.HeardVersion() return false end -- (Wuber's: a newer Wuber is no newer Warmo)
+
+-- W.HeardWarmo(key, tag): a message from the player with this key (the game's sender) said this Warmo version ("m1.0.4").
+-- true when it was newer than ours and counted.
+function W.HeardWarmo(key, tag)
+	tag = W.Str(tag)
+	local ver = tag and tag:match("^m([%d%.]+)$")
+	if not ver then return false end
+	local said = parse(ver)
+	if said and W.Str(key) and key ~= "" and key ~= W.myKey and (people[key] or nPeople < U.PEOPLE) then
+		if not people[key] then nPeople = nPeople + 1 end
+		people[key] = { v = said, at = clock() }
+	end
 	local v, n = parse(ver)
 	local my = mine()
 	if not (v and my) or n < my or not (n == my or news(n, my)) then return false end
 	key = W.Str(key)
 	if not key or key == "" or key == W.myKey then return false end
-	if W.IsFounder(key) and not W.IsTestBuild() then
-		forgetAbove(n)
-		if n == my then -- (the founder has what I have: a newer one saved from others is none)
-			if saved() then W.db.newer = nil end
-			return false
-		end
-		trust(v, n, true)
-		return true
-	end
 	if n == my then return false end
 	prune()
 	if not heard[key] then
@@ -323,7 +309,7 @@ end
 -- after a relog: a saved notice shows once more, a day after the last line at the soonest (updated since: it is cleared)
 W.OnLogin(function()
 	local d = W.db
-	told = type(d) == "table" and type(d.newer) == "table" and d.newer.told or nil
+	told = type(d) == "table" and type(d.newerWarmo) == "table" and d.newerWarmo.told or nil
 	if saved() then schedule(U.FIRST) end
 	W.After(8, function() W.Safe("christmas", Mod.Christmas) end)
 end)
@@ -348,13 +334,13 @@ end)
 -- the first of tryNotice's rules that holds it back. Read-only (saved() would clear a stale field).
 function Mod.Why()
 	local d = W.db
-	local s = type(d) == "table" and d.newer or nil
+	local s = type(d) == "table" and d.newerWarmo or nil
 	if type(s) ~= "table" then return nil end
 	local v, n = parse(s.ver)
 	local my, at, t = mine(), W.Num(s.at), wall()
 	if not (v and my and news(n, my)) or not at or (t > 0 and t - at > U.FORGET) then return nil end
 	if shown then return W.Lf("Update notice: already shown this session (Wuber %s is out).", v) end
-	if not noticeOn() then return W.L["Update notice: off (type /wuber updates on)."] end
+	if not noticeOn() then return W.L["Update notice: off (Settings > Look)."] end
 	if toldToday(n) then return W.Lf("Update notice: already shown today (Wuber %s is out).", v) end
 	local why = busy()
 	if why == "combat" then return W.L["Update notice: not in combat."] end

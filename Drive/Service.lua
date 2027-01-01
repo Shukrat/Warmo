@@ -160,6 +160,13 @@ local function offlineCrew()
 	return names
 end
 
+-- (Warmo) Enough clickers are in the group and too few of them online: the names of those who logged off, or nil.
+function DR.CrewOffNames()
+	local names = offlineCrew()
+	if #names == 0 or DR.CrewHere() + #names < DR.CREW_NEED then return nil end
+	return table.concat(names, ", ")
+end
+
 -- (3.0.0) Open, and somebody who could click is in the group but not in the crew: the line about them.
 function DR.CrewWaitLine()
 	if not DR.IsOpen() or not DR.CrewShort() then return nil end
@@ -495,10 +502,10 @@ end
 
 -- Is somebody in my group a rider? "rider": on my list, owes me, or I do not serve them: never offered as a helper. "maybe": rode with
 -- me or asked for a ride within the hour, or I took them off the list: only a click on their own name makes them one. nil: neither.
-local function isRider(k)
+local function isRider(k, noRow) -- (Warmo) noRow: whatever the list says
 	if DR.owing[k] or DR.leftUnpaid[k] or DR.BlockEntry(k) then return "rider" end
 	local maybe = DR.ignored[k] or rode[k] and GetTime() - rode[k] <= RODE_FOR or asked(k)
-	for key, c in pairs(DR.customers) do
+	for key, c in pairs(noRow and {} or DR.customers) do
 		-- (a chat line may have given only the first half of the name)
 		if (key == k or key:sub(1, #k + 1) == k .. " " or k:sub(1, #key + 1) == key .. " ") and not cameAlong(c) then
 			if c.state ~= "lead" and c.state ~= "done" then return "rider" end
@@ -1809,6 +1816,12 @@ function DR.SetOpt(key, value)
 	if key == "ritual" then DR.lastCd = nil end
 	if key == "acceptUnder" and DR.SettleShort then DR.SettleShort() end
 	if key == "guildHouse" and DR.GuildHouseSweep then DR.GuildHouseSweep() end -- (2.9.6) the riders already here too
+	if key == "listAll" and DR.on then -- (Warmo) off: who only is here goes from the list; on: whoever has no row gets one
+		local gone = {}
+		for _, c in pairs(DR.customers) do if not clean and DR.JustHere(c) and not DR.IsRider(c.key, true) then gone[#gone + 1] = c end end
+		for _, c in ipairs(gone) do DR.Remove(c, "drop") end
+		DR.SyncRoster()
+	end
 	if key == "clickersOffline" or key == "crewOnCall" then DR.AutoPauseCheck() end -- (2.5.1/2.6.2) the crew pause lifts or comes back at once
 	W.Fire("SETTINGS", "drive." .. key)
 	DR.Changed()

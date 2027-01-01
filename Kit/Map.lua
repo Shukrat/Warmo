@@ -86,7 +86,7 @@ local function showCard(owner, g, extra, hang)
 		r[1]:SetShown(d ~= nil)
 		r[2]:SetShown(d ~= nil)
 	end
-	local foot = hang and W.Lf("Book: click %s", "|T" .. ICON .. ":14:14|t") or L["Click to see them in Warmo"]
+	local foot = hang and W.Lf("Book: click %s", "|T" .. ICON .. ":14:14|t") or L["Click to open it in Warmo"]
 	if #g.list > n then foot = W.Lf("and %d more", #g.list - n) .. "\n" .. foot end
 	if extra then foot = extra .. "\n" .. foot end
 	card.foot:SetText(foot)

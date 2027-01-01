@@ -10,7 +10,7 @@ Polestar (localisation code in Core/Locale.lua, the layout of Locales/, and the 
 Copyright (c) 2026 The Polestar authors. GNU General Public License, version 3. Adapted for Wuber; each file's header says what changed.
 
 Wyft (Net/Wyft.lua): made from Net/Listen.lua of Wyft 1.0.10 by tidewarden (https://github.com/tidewarden/Wyft), itself a modified
-version of Wuber. GNU General Public License, version 3. Changed for Warmo.
+version of Wuber. GNU General Public License, version 3. Changed for Warmo, and since 1.0.4 on Wuber's own rules.
 
 The rank medals (Media/kit/rank_*.tga, art/design/ranks.png) are cut from Wuber's textures, which stay under the MIT License:
   Copyright (c) 2026 Anita Lift

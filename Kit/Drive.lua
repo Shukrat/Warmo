@@ -62,16 +62,21 @@ local function trading(c)
 	return t ~= nil and t.key == c.key
 end
 
--- what the button on a rider's row does: words, the message it sends (or a function), the words when it went
-local function buttonOf(c)
+-- what the button on a rider's row does: words (nil: no button), the message it sends (or a function), whether that is done. now: the
+-- orb has them already
+local function buttonOf(c, now)
 	local d, s = DR(), c.state
 	if s == "lead" then return L["Invite"], function() d.Invite(c) d.Changed() end end
 	if s == "queued" then
 		if d.ClickInvites(c) then return L["Invite"], function() d.Invite(c) d.Changed() end end
-		return L["Next"], "next"
+		return L["Tell them"], "next"
 	end
 	if s == "invited" then return L["Nudge"], "nudge" end
-	if s == "joined" then return L["Next"], "next" end
+	-- (they are in the group: the whisper above would say "I'll invite you")
+	if s == "joined" then
+		if now then return nil end
+		return L["Next up"], function() d.SetPriority(c) d.Changed() end, c.priority == true
+	end
 	if s == "summoning" or s == "waiting" then return L["Greet"], "greet", c.greeted end
 	if s == "arrived" then return L["Remind"], c.short and "short" or "pay", nil end
 	return L["Thank"], (c.paid or 0) > (c.price or 0) and "tip" or "thanks", c.thanked or s == "done"
@@ -107,7 +112,7 @@ function K.Riders()
 			local at = trading(c) and 5 or AT[c.state] or 1
 			local r = { c = c, key = c.key, name = K.Short(c.name), at = at, stage = STAGE[at], fare = c.gifted and L["free"] or (c.price or 0) > 0 and K.Money(c.price) or "",
 				color = K.Color(c.key), state = stateWords(c), now = now == c or trading(c) }
-			r.word, r.send, r.went = buttonOf(c)
+			r.word, r.send, r.went = buttonOf(c, r.now)
 			local last = type(r.send) == "string" and st.sent[c] and st.sent[c][r.send]
 			r.sent = r.went or last and GetTime() - last < SAME
 			out[#out + 1] = r
@@ -160,6 +165,54 @@ local function followPlace()
 	if want ~= W.Num(W.Char().price) and d.UnfinishedCount() == 0 then d.SetPrice(want) elseif want ~= W.Num(W.Char().price) then lastPlace = nil end
 end
 
+-- What a driver's fare was before they changed it, for ten minutes: seen whenever the fares are looked at. Another place is another fare.
+local paid = {} -- [key] = { dest, cost, was, at }
+local function wasFare(o, cost)
+	local p, t = paid[o.key], GetTime()
+	if not p or p.dest ~= o.dest then
+		p = { dest = o.dest, cost = cost }
+		paid[o.key] = p
+	elseif p.cost ~= cost then p.was, p.cost, p.at = p.cost, cost, t end
+	return p.was ~= cost and p.at and t - p.at < 600 and p.was or nil
+end
+
+-- Refresh: the drivers on the list are asked what they charge now (W.AskFares). Who has answered is known by when they were last heard
+local asked = { at = -1000, keys = {} }
+local WAIT = 12 -- s: no answer by then is none
+function K.AskFares()
+	if GetTime() - asked.at < W.Mod("Net.Base").NETK.FARE_GAP then return false end
+	local at, near = K.Near()
+	local list = {}
+	for _, g in ipairs({ at, near }) do for _, o in ipairs(g) do if o.d then list[#list + 1] = o.d end end end
+	local keys = W.AskFares(list)
+	if not keys then
+		K.Toast(L["This account can't send hidden messages, so nobody can be asked."], "warn")
+		return false
+	end
+	asked = { at = GetTime(), keys = keys }
+	-- (who hasn't answered by then is asked once more: a whisper, or the answer to one that went out just before, can get lost)
+	W.After(W.Mod("Net.Base").NETK.FARE_AGAIN + 0.5, function()
+		local late = {}
+		for _, d in ipairs(list) do
+			local since, now = keys[d.key], W.drivers[d.key]
+			if since and now and (now.told or (W.Num(now.heard) or -1) < since) then late[#late + 1] = now end
+		end
+		if #late > 0 then W.AskFares(late) end
+		K.Soon()
+	end)
+	return true
+end
+-- how old their word is: "asking now", "just now", "40 sec ago", "no answer"
+local function freshness(d)
+	local heard, t = not d.told and W.Num(d.heard) or nil, GetTime()
+	local since = asked.keys[d.key]
+	if since and t - asked.at < 60 and not (heard and heard >= since) then
+		return t - asked.at < WAIT and L["asking now"] or L["no answer"]
+	end
+	if not heard then return nil end
+	return t - heard < 10 and L["just now"] or K.Ago(t - heard)
+end
+
 -- drivers here and close by, cheapest first, the player among them
 function K.Near()
 	local d = DR()
@@ -171,7 +224,9 @@ function K.Near()
 		if o.key ~= W.myKey and o.dest and o.state ~= "closed" and o.state ~= "paused" then
 			local c = W.Num(o.price) or 0
 			local note = K.DriverNote(o)
-			local row = { name = W.Str(o.service) or K.Short(o.name, "driver"), cost = c, badge = K.Badge(o.badge), about = K.WaitWords(o) .. (note and ", " .. note or "") }
+			local was, age = wasFare(o, c), freshness(o)
+			local row = { d = o, name = W.Str(o.service) or K.Short(o.name, "driver"), cost = c, badge = K.Badge(o.badge), about = K.WaitWords(o) .. (note and ", " .. note or ""),
+				news = (was and K.Hex(C.bright) .. W.Lf("was %s", K.Money(was)) .. "|r, " or "") .. (age and age .. ", " or "") }
 			if W.SamePlace(o.dest, here) then
 				at[#at + 1] = row
 				if c > 0 then lo, hi = math.min(lo or c, c), math.max(hi or c, c) end
@@ -338,11 +393,15 @@ local function part(f, c, y, bottom)
 		local cost = W.Num(W.Char().price) or 0
 		K.FareBoxes(c, "fare", x + w - 32 - K.COINS, y + 5, 24, here, cost)
 		local at, near, zone = K.Near()
-		yy = yy + head(l, 0, yy, W.Lf("Drivers at %s", W.PlaceLabel(here)))
-		for _, o in ipairs(at) do yy = yy + line(l, 0, yy, lw, { name = o.name, letter = K.Face(o.badge, o.name), about = o.about, fare = K.Money(o.cost), on = o.me, rim = not o.badge and C.lock or nil }) end
+		local wait = #at + #near > 1 and W.Mod("Net.Base").NETK.FARE_GAP - (GetTime() - asked.at) or nil
+		if wait then
+			l:Button(lw - 78, yy + 3, 72, 20, L["Refresh"], K.AskFares, { size = 11, off = wait > 0, key = "fares" .. (wait > 0 and "off" or ""), tip = L["Refresh"], tipText = L["Asks the drivers below what they charge right now."] })
+		end
+		yy = yy + head(l, 0, yy + 3, W.Lf("Drivers at %s", W.PlaceLabel(here))) + 7
+		for _, o in ipairs(at) do yy = yy + line(l, 0, yy, lw, { name = o.name, letter = K.Face(o.badge, o.name), about = (o.news or "") .. o.about, fare = K.Money(o.cost), on = o.me, rim = not o.badge and C.lock or nil }) end
 		if #near > 0 then
 			yy = yy + head(l, 0, yy + 4, W.Lf("Elsewhere in %s", W.PlaceLabel(zone))) + 4
-			for _, o in ipairs(near) do yy = yy + line(l, 0, yy, lw, { name = o.name, letter = K.Face(o.badge, o.name), about = o.about, fare = K.Money(o.cost), rim = not o.badge and C.lock or nil }) end
+			for _, o in ipairs(near) do yy = yy + line(l, 0, yy, lw, { name = o.name, letter = K.Face(o.badge, o.name), about = o.news .. o.about, fare = K.Money(o.cost), rim = not o.badge and C.lock or nil }) end
 		end
 	elseif st.part == "place" then
 		local mine = W.Char().dest
@@ -431,7 +490,7 @@ local function riderRow(c, x, y, w, r)
 	if open then
 		local ride = r.c
 		local function add(label, fn, tip) extra[#extra + 1] = { label, function() st.more = nil fn() d.Changed() end, tip } end
-		if r.at < 4 and not ride.priority and ride.state ~= "lead" then add(L["Next up"], function() d.SetPriority(ride) end, L["Summon them before the others"]) end
+		if r.at < 3 and not ride.priority and ride.state ~= "lead" then add(L["Next up"], function() d.SetPriority(ride) end, L["Summon them before the others"]) end
 		if r.at < 6 and ride.state ~= "lead" then add(L["Paid"], function() d.MarkPaid(ride) end, L["They paid another way, like by mail or to somebody else"]) end
 		if ride.giftHeld then add(L["Undo free ride"], function() d.GiftUndo(ride) end) elseif d.CanGift(ride) then add(L["Free ride"], function() d.GiftRide(ride, true) end, L["This one costs them nothing. You can undo it for 5 seconds."]) end
 		if d.units[ride.key] then add(L["Not a rider"], function() d.NotRider(ride) end, L["A friend who came along, or somebody who clicks"]) end
@@ -443,7 +502,7 @@ local function riderRow(c, x, y, w, r)
 	if open then
 		local by = y + 40
 		for _, e in ipairs(extra) do
-			local bw = #e[1] * 6 + 14
+			local bw = #e[1] * (6 + K.TextPlus() * 0.5) + 14
 			if bx + bw > x + w - 4 then bx, by = x + 42, by + 26 end
 			c:Button(bx, by, bw, 22, e[1], e[2], { size = 11, key = "more" .. e[1] .. tostring(r.key), tip = e[3] and e[1], tipText = e[3] })
 			bx = bx + bw + 5
@@ -452,23 +511,28 @@ local function riderRow(c, x, y, w, r)
 		tall = by + 57 - y
 	end
 	if r.now or open then c:Rect(x, y, w, tall, C.row, 1) end
+	local note = K.Note(r.c.name)
 	c:Hit(x, y, w - 86, 42, function() st.more = not open and r.key or nil end, { key = "rider" .. tostring(r.key), tip = not open and r.name or nil, tipText = (note and note .. "\n" or "") .. L["Click for more: paid, free ride, next up, your note, block"] })
 	local ink = r.at == 6 and C.grey or r.now and C.bright or C.body
 	c:Slot(x + 6, y + 7, 28, K.Letter(r.name), r.color)
 	local _, _, tw = c:Text(x + 42, y + 7, 0, r.name, 12, r.color)
 	c:Text(x + 48 + tw, y + 8, 60, r.fare, 10, C.muted)
-	local note = K.Note(r.c.name)
 	c:Text(x + 42, y + 22, w - 42 - 156, note and K.Hex(C.note) .. note .. "|r  " .. r.state or r.state, 10, ink)
 	local px = x + w - 148
 	c:Text(px, y + 8, 60, r.stage, 10, ink)
 	for i = 2, 6 do c:Rect(px + (i - 2) * 12, y + 24, 10, 3, i <= r.at and (r.at == 6 and C.slot or C.gold) or C.pip, 3) end
 	local text = type(r.send) == "string" and DR().Text(r.send, r.c) or nil
-	c:Button(x + w - 82, y + 7, 58, 28, r.sent and L["Sent"] or r.word, function()
+	if r.word then c:Button(x + w - 82, y + 7, 58, 28, r.sent and type(r.send) == "string" and L["Sent"] or r.word, function()
 		if type(r.send) == "function" then r.send() else K.Whisper(r.c, r.send) end
-	end, { off = r.sent, key = "say" .. tostring(r.key) .. r.word, tip = text and (r.word .. " " .. r.name), tipText = text })
+	end, { off = r.sent, key = "say" .. tostring(r.key) .. r.word, size = #r.word > 8 and 11 or 12,
+		tip = text and r.name or type(r.send) == "function" and r.c.state == "joined" and L["Summon them before the others"] or nil, tipText = text }) end
+	local here = d.JustHere(r.c)
 	c:Button(x + w - 22, y + 9, 20, 24, nil, function()
-		DR().Do("DROP", r.c.name)
-	end, { icon = "x", bare = true, iconSize = 11, ink = C.slot, key = "x" .. tostring(r.key), tip = L["Take them off the list"] })
+		if not d.JustHere(r.c) then return d.Do("DROP", r.c.name) end
+		d.NotRider(r.c)
+		K.Toast(W.Lf("%s stays in your group, not as a rider.", r.name), "info")
+	end, { icon = "x", bare = true, iconSize = 11, ink = C.slot, key = "x" .. tostring(r.key), tip = L["Take them off the list"],
+		tipText = here and L["They never asked for a ride. They stay in your group."] or nil })
 	return tall + 1
 end
 
@@ -495,9 +559,21 @@ local function console(f, c)
 	local raid, open, paused = d.Mode() == "raid", d.IsOpen(), d.IsPaused()
 	local t = d.LogTotals(d.DayStart(time()))
 	c:Text(16, 8, 100, L["Today"], 10, C.muted)
-	c:Text(16, 20, 110, K.Money(t.copper), 15, C.white)
+	local secs, began = d.ShiftTime()
+	local gold = K.Money(t.copper)
+	if secs and #gold > 7 then gold = K.Money(math.floor(t.copper / 10000) * 10000) end -- (little room beside the time: no silver)
+	local _, _, wide = c:Text(16, 20, 0, gold, 15, C.white)
 	c:Text(16, 38, 60, L["History"], 10, C.edge)
-	c:Hit(12, 6, 80, 46, function() K.Open("Gold") end, { key = "history", tip = L["Your gold and every rider so far"] })
+	-- beside it, left of the orb: how long this shift has been open
+	local x = 92
+	if secs then
+		x = math.max(64, 16 + math.ceil(wide) + 9)
+		local m = math.floor(secs / 60)
+		c:Text(x, 8, 138 - x, L["Driving"], 10, C.muted)
+		c:Text(x, 22, 138 - x, m < 60 and m .. "m" or ("%dh %02dm"):format(math.floor(m / 60), m % 60), 12, paused and C.muted or C.white)
+		c:Hit(x - 2, 6, 138 - x, 32, nil, { key = "shift", tip = L["Driving"], tipText = W.Lf("Since %s, breaks not counted.", date("%H:%M", began)) })
+	end
+	c:Hit(12, 6, x - 16, 46, function() K.Open("Gold") end, { key = "history", tip = L["Your gold and every rider so far"] })
 	local riders = K.Riders()
 	c:Text(W1 - 116, 8, 100, L["Riders"], 10, C.muted, "RIGHT")
 	c:Text(W1 - 116, 20, 100, tostring(#riders), 15, C.white, "RIGHT")
@@ -505,7 +581,7 @@ local function console(f, c)
 	c:Text(10, 58, W1 - 20, w.title or "", 19, C.gold, "CENTER")
 	c:Text(10, 82, W1 - 20, w.sub or "", 11, C.grey, "CENTER")
 	c:Pic(50, 98, W1 - 100, 13, "divider")
-	local bottom = K.TALL - K.HEAD - 92
+	local bottom = K.ROW - 58
 	local top = 114
 	if open and not raid then
 		local r = K.Reach()
@@ -539,7 +615,26 @@ local function console(f, c)
 				l:Button(190, y + 38, 84, 22, L["Not today"], function() d.WuberHourSkipToday() end, { size = 11, key = "hourskip" })
 				y = y + 70
 			end
+			-- closed to riders only because clickers logged off: the setting for that, where it is missed
+			local off = open and d.IsCaptain() and d.Opt("clickersOffline") ~= true and d.CrewStops() and d.CrewOffNames() or nil
+			if off then
+				l:Box(0, y + 2, lw, 62, C.well, C.edge)
+				l:Text(10, y + 9, lw - 20, W.Lf("Riders can't see you: %s offline", off), 12, C.gold)
+				l:Text(10, y + 24, lw - 20, L["You can stay on the list and log them in when somebody books."], 10, C.muted)
+				l:Button(10, y + 38, 110, 22, L["Stay on the list"], function() d.SetOpt("clickersOffline", true) end,
+					{ size = 11, key = "stayon", tip = L["Keep driving with clickers offline"], tipText = L["You can turn it off under Settings > Crew."] })
+				y = y + 70
+			end
 			for _, r in ipairs(riders) do y = y + riderRow(l, 0, y, lw, r) end
+			-- off the list and still in the group: the orb offers to remove them, and here they can stay
+			for _, e in ipairs(open and d.Strays() or {}) do
+				l:Slot(6, y + 7, 28, K.Letter(e.name), C.grey)
+				l:Text(42, y + 7, lw - 160, K.Short(e.name), 12, C.white)
+				l:Text(42, y + 22, lw - 160, L["Off the list, still in your group"], 10, C.muted)
+				l:Button(lw - 92, y + 8, 86, 26, L["Keep them"], function() d.KeepHere(e.key) end,
+					{ key = "keep" .. e.key, tip = L["Keep them in the group"], tipText = L["The orb stops offering to remove them."] })
+				y = y + 43
+			end
 			-- who left owing: blocked by the settings, or decided here
 			for _, e in ipairs(d.LeftUnpaidList()) do
 				l:Slot(6, y + 7, 28, K.Letter(e.name), C.bad)
@@ -568,7 +663,7 @@ local function console(f, c)
 		l:End()
 		s:Fit(lw, y)
 	end
-	local y = K.TALL - K.HEAD - 86
+	local y = K.ROW - 52
 	if not raid then
 		c:Rect(1, y, W1 - 2, 1, C.faint, 2)
 		local _, _, _, lo, hi = K.Near()
@@ -578,14 +673,14 @@ local function console(f, c)
 		slotButton(c, 260, y + 4, "gift", L["Gift"], gift and d.Amenity.Name(gift) or L["none"])
 	end
 	y = y + 52
-	local half = (W1 - 34) / 2
+	local x, half, h = K.ROWX, K.ROWHALF, K.ROWH
 	if raid then
-		c:Button(14, y, W1 - 28, 28, d.IsOpen() and L["Stop raid summons"] or L["Back to riders"], function() if d.IsOpen() then d.SetRaidRun(false) end d.SetMode("sell") end, { key = "raidstop" })
+		c:Button(x, y, K.ROWW, h, d.IsOpen() and L["Stop raid summons"] or L["Back to riders"], function() if d.IsOpen() then d.SetRaidRun(false) end d.SetMode("sell") end, { key = "raidstop" })
 	elseif open then
-		c:Button(14, y, half, 28, paused and L["Go on"] or L["Pause"], function() d.SetPaused(not paused) end, { on = paused, key = paused and "goon" or "pause" })
-		c:Button(20 + half, y, half, 28, L["Stop driving"], function() K.SetOnline(false) end)
+		c:Button(x, y, half, h, paused and L["Go on"] or L["Pause"], function() d.SetPaused(not paused) end, { on = paused, key = paused and "goon" or "pause" })
+		c:Button(x + half + 6, y, half, h, L["Stop driving"], function() K.SetOnline(false) end)
 	else
-		c:Button(14, y, W1 - 28, 28, L["Go online"], function() K.SetOnline(true) end, { on = true })
+		c:Button(x, y, K.ROWW, h, L["Go online"], function() K.SetOnline(true) end, { on = true })
 	end
 end
 
@@ -722,10 +817,10 @@ local function learnPage(f, c)
 		end
 		c:Text(40, y + 156, W1 - 80, L["From here the orb always tells you what to do next. When it glows, click it."], 12, C.grey, "CENTER", true)
 	end
-	local by = K.TALL - K.HEAD - 44
-	if n > 1 then c:Button(16, by, 90, 30, L["Back"], function() learn.at, learn.ride = n - 1, 0 W.Drive.Button.Refresh() end) end
-	for i = 1, 5 do c:Pic(W1 / 2 - 37 + (i - 1) * 16, by + 11, 9, 9, "dot", i == n and C.gold or i < n and C.slot or C.pip) end
-	if n < 5 then c:Button(W1 - 106, by, 90, 30, go, function() learn.at, learn.ride = n + 1, 0 W.Drive.Button.Refresh() end, { on = goOn, key = "go" .. n }) end
+	local by = K.ROW
+	if n > 1 then c:Button(K.ROWX, by, 90, K.ROWH, L["Back"], function() learn.at, learn.ride = n - 1, 0 W.Drive.Button.Refresh() end) end
+	for i = 1, 5 do c:Pic(W1 / 2 - 37 + (i - 1) * 16, by + 10, 9, 9, "dot", i == n and C.gold or i < n and C.slot or C.pip) end
+	if n < 5 then c:Button(W1 - 104, by, 90, K.ROWH, go, function() learn.at, learn.ride = n + 1, 0 W.Drive.Button.Refresh() end, { on = goOn, key = "go" .. n }) end
 end
 
 local function otherClass(f, c)
@@ -738,9 +833,9 @@ local function otherClass(f, c)
 	local y = says(c, 130, "1", L["Say that you can click"], L["Warlocks near you who are short see your name."])
 	y = says(c, y, "2", L["Join one"], L["Their group invites are accepted for you."])
 	says(c, y, "3", L["Click the portal, get a share"], L["Your orb glows when it is time to click."])
-	local by, half = K.TALL - K.HEAD - 48, (W1 - 38) / 2
-	c:Button(16, by, half, 34, helping and L["My crew"] or L["I can click"], function() K.crewView = helping and "mine" or "find" K.Open("Crew") end, { on = true, key = "click" })
-	c:Button(22 + half, by, half, 34, L["I just want a ride"], function() K.Open("Ride") end)
+	local by, half = K.ROW, K.ROWHALF
+	c:Button(K.ROWX, by, half, K.ROWH, helping and L["My crew"] or L["I can click"], function() K.crewView = helping and "mine" or "find" K.Open("Crew") end, { on = true, key = "click" })
+	c:Button(K.ROWX + half + 6, by, half, K.ROWH, L["I just want a ride"], function() K.Open("Ride") end)
 	if not helping then c:Button(60, by - 34, W1 - 120, 24, L["I run the rides for a warlock friend"], function() d.SetRunner(true) end, { bare = true, size = 11, ink = C.edge, tip = L["You invite, set the fare and take the gold. Your friend summons."] }) end
 end
 
@@ -751,7 +846,7 @@ K.Page("Drive", function(f, c)
 		c:Begin()
 		if not d.on or d.Lock() then
 			f.list:Hide()
-			c:Text(30, 120, W1 - 60, W.WuberToo() and "Wuber is on as well. Turn it off in the AddOns list, then type /reload." or L["Another addon drives for you right now."], 13, C.grey, "CENTER", true)
+			c:Text(30, 120, W1 - 60, W.WuberToo() and W.OtherCopy() .. " is on as well. Turn it off in the AddOns list, then type /reload." or L["Another addon drives for you right now."], 13, C.grey, "CENTER", true)
 		elseif not d.IsWarlock() and d.Role() ~= "driver" then otherClass(f, c)
 		elseif learning() then learnPage(f, c)
 		else console(f, c) end

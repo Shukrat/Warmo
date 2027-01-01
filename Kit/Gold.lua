@@ -147,7 +147,7 @@ K.Page("Gold", function(f, c)
 		local s = f.list
 		s:ClearAllPoints()
 		s:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -294)
-		s:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 8)
+		s:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, K.ROWUP)
 		s:Show()
 		local l, lw, y = s.c, W1 - 26, 0
 		l:Begin()
