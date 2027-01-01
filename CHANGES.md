@@ -4,6 +4,9 @@ Warmo is a modified version of **Wuber 3.0.3** by Anita Lift (https://github.com
 Both are under the GNU General Public License, version 3 only (see `LICENSE`). Warmo is not made or endorsed by Wuber's author.
 It speaks Wuber's network, so everybody on it can see and book each other. Run only one of them.
 
+## 1.0.4 (31 December 2026)
+- The boxes a fare is typed in are wider, so two digits of silver fit (`Canvas:Coins`, Kit/Look.lua).
+
 ## 1.0.3 (31 December 2026)
 - Back, off by default: summons on the world map and on the flight master's map (`Kit/Map.lua`, after Wuber's `UI/Map` and
   `UI/FlightPins.lua`). One small portal a place, for whoever the Ride tab lists. Pointing at the
