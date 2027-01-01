@@ -17,7 +17,7 @@ local BaseMod, ChannelsMod, DiscoveryMod = W.Mod("Net.Base"), W.Mod("Net.Channel
 local NETK, now, myKey = BaseMod.NETK, BaseMod.now, BaseMod.myKey
 
 NETK.MEMBERS_WAIT = 20   -- s with nobody listed before the first look
-NETK.MEMBERS_EVERY = 120 -- s between two looks
+NETK.MEMBERS_EVERY = 120 -- s between two looks at the same channel (MEMBERS_WAIT between two channels)
 NETK.MEMBERS_ASK = 8     -- names taken from one look
 NETK.MEMBERS_READ = 200  -- rows of the list read at most
 
@@ -25,10 +25,12 @@ local stat = { looks = 0, seen = 0, taken = 0 }
 Mod.stat = stat
 local emptySince, lastLook, waiting
 local tried = {} -- key -> when it was taken: the others come first
+local lookedAt = {} -- lower name -> the last look at that channel
 
 local function global(name) return rawget(_G, name) end
 
--- our channel's rows in the game's channel window: { its place there, how many are in it }
+-- the channels of ours I am in, in the game's channel window (Wuber's, and Wyft's: Net.Wyft): { its place there, how many are in it, its
+-- name }. One that refused me stays listed there, with nobody in it.
 local function ours()
 	local count, info = global("GetNumDisplayChannels"), global("GetChannelDisplayInfo")
 	if type(count) ~= "function" or type(info) ~= "function" then return {} end
@@ -36,7 +38,8 @@ local function ours()
 	for i = 1, W.Num(count()) or 0 do
 		local name, header, _, _, n = info(i)
 		name = W.Str(name)
-		if name and not W.Plain(header) and ChannelsMod.isName(name) then out[#out + 1] = { i, W.Num(n) or 0 } end
+		local l = name and name:lower()
+		if l and not W.Plain(header) and (ChannelsMod.isName(l) and not BaseMod.turnedAway(l) or W.InWyft and W.InWyft(l)) then out[#out + 1] = { i, W.Num(n) or 0, l } end
 	end
 	return out
 end
@@ -92,14 +95,20 @@ end
 function Mod.look()
 	if waiting then return false end
 	local list = ours()
+	table.sort(list, function(a, b) -- (the one looked at longest ago)
+		local x, y = lookedAt[a[3]] or -1e9, lookedAt[b[3]] or -1e9
+		if x ~= y then return x < y end
+		return a[1] < b[1]
+	end)
 	local pick, picked = global("SetSelectedDisplayChannel"), global("GetSelectedDisplayChannel")
 	if #list == 0 or type(pick) ~= "function" then return false end
 	-- the player has the channel window open: it stays as they left it
 	local frame = global("ChannelFrame")
 	if type(frame) == "table" and type(frame.IsShown) == "function" and W.Plain(frame:IsShown()) == true then return false end
-	lastLook = now()
+	local at = list[1]
+	if now() - (lookedAt[at[3]] or -1e9) < NETK.MEMBERS_EVERY then return false end
+	lastLook, lookedAt[at[3]] = now(), now()
 	stat.looks = stat.looks + 1
-	local at = list[(stat.looks - 1) % #list + 1]
 	local ok, was = pcall(picked or function() end)
 	waiting = { at = at[1], count = at[2], was = ok and W.Num(was) or nil }
 	if not W.Try("channel-members", pick, at[1]) then
@@ -125,7 +134,7 @@ local function tick()
 		return
 	end
 	emptySince = emptySince or t
-	if t - emptySince < NETK.MEMBERS_WAIT or lastLook and t - lastLook < NETK.MEMBERS_EVERY then return end
+	if t - emptySince < NETK.MEMBERS_WAIT or lastLook and t - lastLook < NETK.MEMBERS_WAIT then return end
 	Mod.look()
 end
 

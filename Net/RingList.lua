@@ -1710,7 +1710,7 @@ local function pull(from, m, t)
 	end
 end
 
--- The handler of the kind M: addr, name, key, fields, chan, viaComm, proto (Net.Inbox, whisper only).
+-- The handler of the kind M: addr, name, key, fields, chan, proto (Net.Inbox, whisper only).
 function Mod.heard(addr, name, key, fields, chan)
 	if not Mod.on() or chan ~= "WHISPER" then return end
 	local ok, err = pcall(function()
@@ -1741,7 +1741,7 @@ end
 local SLOTS = "Net.ChannelSlots" -- (a name, not a literal W.Mod: the module comes with the channel walk's branch)
 local function noteNamed(key, place)
 	local d = place and W.drivers[key]
-	if d and W.WyftDriver and W.WyftDriver(d.ver) then return W.WyftNamed(key, place) end -- (a place in Wyft's list)
+	if d and W.WyftDriver and W.WyftDriver(d.ver, key) then return W.WyftNamed(key, place) end -- (a place in Wyft's list)
 	local cs = place and W.modules[SLOTS] and W.Mod(SLOTS)
 	if cs and type(cs.noteNamed) == "function" then pcall(cs.noteNamed, key, place) end
 end

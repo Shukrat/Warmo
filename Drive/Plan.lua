@@ -333,6 +333,21 @@ function DR.StrayIgnored(needKick)
 	return nil
 end
 
+-- (Warmo) Everybody the button would offer to remove that way, now or in a moment: { { key, name } }, by name
+function DR.Strays()
+	local out = {}
+	if opts().kickAfter == false or not (W.InGroup() and isLeader()) then return out end
+	for key in pairs(DR.ignored) do
+		local u = units()[key]
+		local name = u and W.UnitName(u)
+		if name and not DR.customers[key] and not DR.NeverRider(key) and ((strays[key] and strays[key].kicks) or 0) < 3 then
+			out[#out + 1] = { key = key, name = name }
+		end
+	end
+	table.sort(out, function(a, b) return a.key < b.key end)
+	return out
+end
+
 local function whisper(c, kind)
 	local text = DR.Text and DR.Text(kind, c) or ""
 	return "/w " .. W.Tell(c.name) .. " " .. text

@@ -1,12 +1,12 @@
 -- Module: Net.Bounty
--- Purpose: want-to-go bounties: the rider's pinned bounty (kind W on the channel, community copy
+-- Purpose: want-to-go bounties: the rider's pinned bounty (kind W on the channel
 --   and whisper copies) and the driver side's demand per place.
 -- API: W.Bounty, W.Bounty.Pin, W.Bounty.Cancel, W.Bounty.Mine, W.Bounty.Demand, W.Bounty.Place,
 --   W.Bounty.IsFor, W.Bounty.TellServed, W.bounties
 -- Internals: BK, last, bySender, senders, cancelPending, lastSendAt, told, justTold, knownPlace, mine, served,
 --   minutesLeft, sendNow, trySend, finish, forget, pruneDemand, ignored; hook slots heard (kind W,
 --   called by Net.Base's W.NetKind handler), tick (Net.Inbox's 1 s clock)
--- Uses: Net.Base, Net.Community, Net.Transport
+-- Uses: Net.Base, Net.Transport
 -- Later: (none)
 -- Events: listens (none); fires BOUNTY
 -- Standalone: no
@@ -17,7 +17,7 @@
 -- ("Gadgetzan, 60s") so drivers see the demand. Pledges never move gold; the rider still pays
 -- the driver's fare.
 --
--- Kind W (channel kind, also as a community copy and by whisper from the rider itself):
+-- Kind W (channel kind, also by whisper from the rider itself):
 --   W~1~<place <=32>~<copper>~<faction H|A>~<minutes left 1-30>   (<= 50 bytes; cancel: copper 0)
 -- Rider: W.db.bounty = { place, copper, at = time(), sends, lastAt } (one at a time; survives a
 -- /reload, ends by time). Sent on pin, then every 5 min while active (at most 6 sends), never
@@ -35,12 +35,10 @@
 -- BOUNTY("demand") on the driver's side.
 
 local _, W = ...
-local Mod = W.Module("Net.Bounty", { "Net.Base", "Net.Community", "Net.Transport" })
+local Mod = W.Module("Net.Bounty", { "Net.Base", "Net.Transport" })
 local BaseMod = W.Mod("Net.Base")
-local CommunityMod = W.Mod("Net.Community")
 local NETK, clamp, clock, fb, localInt, myKey = BaseMod.NETK, BaseMod.clamp, BaseMod.clock, BaseMod.fb, BaseMod.localInt, BaseMod.myKey
 local netInt, now = BaseMod.netInt, BaseMod.now
-local CX = CommunityMod.CX
 local str = W.Str
 
 local BK = {
@@ -118,13 +116,12 @@ local function minutesLeft(b)
 	return clamp(math.ceil((tonumber(b.at) + BK.LIFE - clock()) / 60), 1, 30)
 end
 
--- One W out: over the channel, the community copy and the whisper round. Returns whether any
+-- One W out: over the channel and the whisper round. Returns whether any
 -- copy was queued (false off the network, or with no faction: nothing was told, nothing counts).
 local function sendNow(place, copper, minutes)
 	local fac = W.Faction()
 	if fac ~= "H" and fac ~= "A" then return false end
 	local sent = W.SendChannel("W", place, copper, fac, minutes) == true
-	if CX.send and CX.send("W", place, copper, fac, minutes) == true then sent = true end
 	local t, n = now(), 0
 	for k, addr in pairs(fb.qAddr) do
 		local at = fb.qAt[k]

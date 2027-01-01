@@ -42,6 +42,7 @@ local function span(sec)
 	return W.Lf("%d h", math.floor(sec / 3600))
 end
 local function ago(sec) return W.Lf("%s ago", span(sec)) end
+K.Ago = ago
 
 -- the words of a pause reason (the beacon says "paused")
 local function pausedWhy(f)

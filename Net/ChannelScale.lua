@@ -332,9 +332,7 @@ end
 
 -- heardBeacon: a D heard on a channel keeps when and where (its row's life); a D heard by whisper names its place.
 BeaconsMod.scaleHeard = function(d, f, via)
-	-- (a D over the Wuber community is no walk channel's: Net.Inbox never tells the slots of it, so lastChan would be the
-	-- name heard before; it names its place as a whisper does)
-	if via == "CHANNEL" and not d.viaComm then
+	if via == "CHANNEL" then
 		local l = SlotsMod.lastChan and SlotsMod.lastChan()
 		if l and W.IsWyftChannel and W.IsWyftChannel(l) then -- (no place of our walk; heard there all the same)
 			d.chanAt, d.chanName, d.chanOn = d.heard, d.chanName or l, d.chanOn or {}
@@ -356,11 +354,11 @@ BeaconsMod.scaleHeard = function(d, f, via)
 		return
 	end
 	local i = (f[27] or ""):match("^%d+$") and tonumber(f[27]) or nil
-	local wyft = W.WyftDriver ~= nil and W.WyftDriver(f[11])
+	local wyft = W.WyftDriver ~= nil and W.WyftDriver(f[11], d.key)
 	if SlotsMod.on and SlotsMod.on() then d.speaksOn = not wyft and i or false end -- (2.9.9: false: on none, their own words do not come back)
+	if via == "WHISPER" and W.WyftAnswer then W.WyftAnswer(d.key) end
 	-- (a whispered D names a place only from a driver this client asked this session: a stranger's unasked D, three of
 	-- them saying the same empty name, must not outvote her own drivers)
-	-- (the community's D comes here too and is not held to that)
 	local fb = BaseMod.fb
 	if via == "WHISPER" and (type(fb) ~= "table" or type(fb.qAt) ~= "table" or not fb.qAt[d.key]) then return end
 	if i and wyft then return W.WyftNamed(d.key, i) end

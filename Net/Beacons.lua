@@ -4,13 +4,13 @@
 --   whisper push to riders, Q answers, W.SetDriving).
 -- API: W.hiddenDrivers, W.ExpireDrivers, W.HiddenByMe, W.IsHidden, W.HeardDriver, W.DriversChanged, W.DriversSorted,
 --   W.OwnWordFirst, W.LowerFare, W.OwnWordRows, W.RowStanding (2.9.6: a driver's own word counts before others'),
---   W.VigStanding, W.PickBefore (2.9.8: who goes before the price is compared),
+--   W.OfferStanding, W.PickBefore (2.9.8: who goes before the price is compared),
 --   NETK.{PLACE_FAR,PLACE_ZONE,PLACE_WINDOW,PLACE_RETURNS,PLACE_SETTLE,PLACE_MOVES,PLACE_NAMES} (2.9.9: a driver stays at one place),
 --   W.EvenNumber, W.TieRank (2.9.6: who comes first at one price), W.OrderPrice (2.9.6: a lowered price settles before it
 --   counts for the order),
---   W.Prominence, CX.ping, W.Ping, W.provider, W.engine, W.DriverImpl, W.SetEngine,
+--   W.Prominence, W.Ping, W.provider, W.engine, W.DriverImpl, W.SetEngine,
 --   W.SetLocalDriver, W.Provider, W.DriverBeacon, W.BeaconFor, W.PriceOk, W.RealmHere,
---   W.CleanRealm, CX.isolated, CX.beacon, CX.found, W.SendBeacon, W.RiderBooked,
+--   W.CleanRealm, W.SendBeacon, W.RiderBooked,
 --   W.SetDriving, W.ChannelTestD (Net.Channels' test of a name: her unchanged D there),
 --   W.RealmClaimTag, W.HeardRealmClaim, W.RealmClaims, W.ResetRealmClaims (2.9.0: realm type learned from other players, D field 32, Q field 9),
 --   W.Unchecked, NETK.{REACH_AGAIN,REACH_SETTLE,REACH_SILENT,REACH_SAVED}, Mod.bounced, Mod.reached, Mod.restoreReach (2.9.14: whom my whispers get to),
@@ -18,22 +18,19 @@
 --   Mod.answeredClosed, Mod.sayClosed (3.0.3: "closed" as the answer to a request, heard and said), Mod.turnSigns (3.0.3), NETK.PAUSE_GAP,
 --   W.InMyGuild, W.GuildRideWith (2.8.2: "Guild rides on the house", D field 31), NETK.{PRICE_SETTLE,PRICE_SLIP,PRICE_KEEP,RIDER_KEEP,PUSH_MAX,REPLY_QUIET,REPLY_CAP,STAGGER_MAX,BOOKED_FOR,DRIVER_TTL_WHISPER,PRICE_GRACE_WHISPER}
 -- Internals: otherType, askerBooked, beaconFor, chanFlag, dangerLevel, heardBeacon, heardPing, heardWhisperPing, impl, tickBeacon,
---   tickPass (the passphrase flag to whisper riders riding with us), whisperBeacon; hook slots noteOnline (set by Net.Favourites), noteDirectory (Net.Discovery),
+--   tickPass (the passphrase flag to whisper riders riding with us), whisperBeacon; hook slots noteOnline (set by Net.Favourites),
 --   noteWire (our D field 23, the driver's note) and noteHeard (field 23 of a heard D), both set by Net.DriverList; noteFull (set here: the note was left out, D too long),
 --   Mod.Riding, Mod.OwnEcho, Mod.LastSaid, Mod.SpeakOn, Mod.RidesHere, Mod.RidesElsewhere, Mod.HereFor,
 --   Mod.MayBeHere, Mod.HeardHere (2.9.9: for Drive.AutoReply and Net.Inbox);
---   noteInvite (nothing sets it since round 12, when community invites were forbidden; still
---   called when set), turnTable (2.6.5: the table of a table question, set by the list build; turnAnswer sends it);
+--   turnTable (2.6.5: the table of a table question, set by the list build; turnAnswer sends it);
 --   priceHeard (2.9.6: a driver's own price goes into her record: called here, and for her own row in her own table);
 --   standHeard (2.9.9: the same two callers: whether the driver keeps to one place; d.saidState is the state as said, on a row
 --   shown as paused for it: every message to others reads that one), noteStand (tests: a place alone);
---   sentD, anyMarked (set by Net.Vig, 2.9.6: my D went to the channel; some driver is left out of the lists);
---   firstOwed (2.9.15, for Net.Vig: whether a rider without a row of mine waits for an answer);
 --   scaleHold, scaleEvery, scaleWire, scaleHeard (set by Net.ChannelScale, 2.6.5: the LIVE channel's bounded traffic,
 --   D field 27); scaleThere, scaleClosed, scaleNews, scalePass, scaleRead (the same, 2.9.11: both channel names, D field 35;
 --   it calls dThere, dSoon)
--- Uses: Net.Base, Net.Community, Net.Transport
--- Later: Net.Counts (W.CountBelieved: D field 22), Net.Vig (fit: a D that takes a row), Net.DriverList (W.DriverList.Quiet), FX.Emblem (W.EmblemHeard: beacon D field 20, W.EmblemFlag: our D field 20 and Q field 2), Net.Channels (dirty, room,
+-- Uses: Net.Base, Net.Transport
+-- Later: Net.Counts (W.CountBelieved: D field 22), Net.DriverList (W.DriverList.Quiet), Net.Channels (dirty, room,
 --   dirtySent: a dropped D goes once when one would pass)
 -- Events: listens On PLAYER_GUILD_UPDATE, On GUILD_ROSTER_UPDATE (W.GuildRideWith's kept answers), Listen SETTINGS
 --   ("ruleset": the realm type was picked); fires ADVERT,
@@ -47,13 +44,11 @@
 ---------------------------------------------------------------------------
 
 local _, W = ...
-local Mod = W.Module("Net.Beacons", { "Net.Base", "Net.Community", "Net.Transport" })
+local Mod = W.Module("Net.Beacons", { "Net.Base", "Net.Transport" })
 local BaseMod = W.Mod("Net.Base")
-local CommunityMod = W.Mod("Net.Community")
 local TransportMod = W.Mod("Net.Transport")
 local NETK, STATES, call, clamp, fb = BaseMod.NETK, BaseMod.STATES, BaseMod.call, BaseMod.clamp, BaseMod.fb
 local localInt, netInt, now, rememberSeen = BaseMod.localInt, BaseMod.netInt, BaseMod.now, BaseMod.rememberSeen
-local CX, comm = CommunityMod.CX, CommunityMod.comm
 local whisperKind = TransportMod.whisperKind
 local plain, str, num = W.Plain, W.Str, W.Num
 local qArgs
@@ -109,12 +104,11 @@ local function cheap(key, d)
 	return not (type(r) == "table" and W.Key(r.driverKey) == key)
 end
 
--- Whether this driver is not offered to the player: hidden by them, (3.0.1) a fare under the lowest one, or left out because their D
--- fits no version (Net.Vig fit). Every list, pin, card and suggestion asks this; what is no offer (a crew, a clicker, a rider) asks W.HiddenByMe.
+-- Whether this driver is not offered to the player: hidden by them, or (3.0.1) a fare under the lowest one. Every list, pin, card and suggestion asks this; what is no offer (a crew, a clicker, a rider) asks W.HiddenByMe.
 function W.IsHidden(key)
 	if W.HiddenByMe(key) then return true end
 	key = W.Key(key)
-	return cheap(key) or Mod.anyMarked == true and W.VigHides(key) == true
+	return cheap(key)
 end
 
 -- The row of a driver heard now, offered to me or not.
@@ -125,7 +119,7 @@ local ownIsHidden = W.IsHidden
 -- (speed) true when some driver may be hidden; false only when W.IsHidden is this file's own and nobody is in the list,
 -- so the per-driver lookups can be skipped (a replaced W.IsHidden is always asked)
 local function maybeHidden()
-	if W.IsHidden ~= ownIsHidden or Mod.anyMarked then return true end
+	if W.IsHidden ~= ownIsHidden then return true end
 	local h = W.db and W.db.hidden
 	return type(h) == "table" and next(h) ~= nil
 end
@@ -162,8 +156,6 @@ end
 --                   it (or nobody knew them here before): what was heard before the slip still counts.
 --   WUBER HOUR      while a row wears the mark it has a record of its own (fb.hourPrices) that starts at the hour's price, or
 --                   below when they already stood lower; the usual record waits as it was, so the hour leaves no trace.
---   the community   its channel crosses worlds, where somebody else may have the name: what is heard there changes no record of
---                   a driver heard here, and their first word here starts one anew.
 -- A record: price, place, since (when that price came), calm (steady before it), changed, hop, free (what ended by then does
 -- not count), at (last heard: the record goes PRICE_KEEP s after it, Net.Discovery), and from 1 on the older prices, oldest
 -- first ({ price, from, till }), those of one minute as one: never more than about a dozen.
@@ -249,23 +241,17 @@ local function priceLook(at)
 end
 
 -- The driver of this row has just said d.price themselves (d.dest and d.wuberHour as they are now).
-function Mod.priceHeard(d, viaComm)
+function Mod.priceHeard(d)
 	local t, book = now(), bookOf(d)
 	local usual, r = recordOf(fb.prices, d.key, t), recordOf(book, d.key, t)
-	if not viaComm then -- (their first word here itself: nothing from the community counts)
-		if usual and usual.comm then usual = nil end
-		if r and r.comm then r = nil end
-	end
 	if not r then
 		local before = book == fb.hourPrices and usual or nil -- (the mark is new: where they stood until now, at most the hour's price)
 		local from = before and math.max(d.price, math.min(W.WUBER_HOUR_PRICE, (standsAt(before, t)))) or d.price
-		r = { price = from, place = d.dest, since = t, at = t, calm = not before, comm = viaComm or nil }
+		r = { price = from, place = d.dest, since = t, at = t, calm = not before }
 		book[d.key] = r
 	end
-	if r.comm or not viaComm then
-		sayPrice(r, d.price, d.dest, t)
-		if usual then usual.at = t end -- (in the hour the usual record waits)
-	end
+	sayPrice(r, d.price, d.dest, t)
+	if usual then usual.at = t end -- (in the hour the usual record waits)
 	local _, at = settle(d, t)
 	if at then priceLook(at) end
 end
@@ -285,7 +271,7 @@ end
 -- (2.9.9) A driver stays at one place. One who goes back and forth among places far apart, again and again within half an hour,
 -- is shown as paused (so not offered, and at the end of the list) until they have stayed at one of them for PLACE_SETTLE s.
 -- What counts is only the driver's own "open" to this client, kept under the sender the game names: never what another says of
--- them, never the community's channel, which crosses worlds. Nothing is saved, sent or asked for.
+-- them. Nothing is saved, sent or asked for.
 --   a move     from one place to another with at least PLACE_FAR yards of land between them, or on another continent. A zone counts
 --              with all its land, so a border, an entrance beside its zone and two names of one spot are no move. Neither is a
 --              place that cannot be put on the map.
@@ -387,12 +373,12 @@ function Mod.noteStand(addr, dest, t)
 end
 
 -- The driver of this row has just spoken themselves (d.state as they said it).
-function Mod.standHeard(d, viaComm)
+function Mod.standHeard(d)
 	d.saidState = nil
 	local t = now()
 	local addr = (d.addr or d.key):lower():gsub("[%s%-]+", "-") -- (one sender, also when the game writes a space as a "-")
 	local r = fb.stands[addr]
-	if d.state == "open" and not viaComm then r = Mod.noteStand(addr, d.dest, t) end
+	if d.state == "open" then r = Mod.noteStand(addr, d.dest, t) end
 	if r and r.roams and t - r.movedAt >= NETK.PLACE_SETTLE then -- (they stayed: it starts from nothing)
 		for i = #r, 1, -1 do r[i] = nil end
 		r.roams = nil
@@ -407,7 +393,7 @@ end
 -- map name, the place at its position, or "Unknown"), destWire (the beaconed text, used in
 -- R), destOk (destWire passed the whitelist: whisper it as is), mapID, x, y, price,
 -- service (anti-spam filtered), serviceRefused, state, team, seats, faction, ver, badge
--- ("" none), queue (nil if not sent), creator (W.CREATOR, checked locally), proto, heard,
+-- ("" none), queue (nil if not sent), proto, heard,
 -- danger (2.3.0 field 18: 0, 1 enemy players seen, 2 a fight), dangerAt (GetTime() of it),
 -- dangerSecs (how long before the beacon, as sent), avgSummon (2.3.4 field 21: the driver's average
 -- summon in whole seconds, 20..900, or nil), rank (2.4 field 22: verified summons, 1..99999, or nil) }
@@ -422,10 +408,9 @@ local CODE_TO_RULESET = {}
 for rs, code in pairs(RULESET_TO_CODE) do CODE_TO_RULESET[code] = rs end
 
 -- 2.8.2: learning the realm type from other Wuber players. A client whose own realm type is known (W.RulesetSure: the
--- game named it, the player picked it, or the founders' list holds the server; never a guess) adds "<code><server id>"
+-- game named it, the player picked it, or the list of known servers holds it; never a guess) adds "<code><server id>"
 -- to its D (field 32; 30 is GLOW UP's, 31 the guild flag) and Q (field 9), as "B6939"; older clients read no such field. A client with no known type keeps,
--- for its own server id only, each other player's latest claim this session (never from the community channel, which
--- crosses worlds); once one type has CLAIM_NEED players and more than twice the players of any other, it is saved as
+-- for its own server id only, each other player's latest claim this session; once one type has CLAIM_NEED players and more than twice the players of any other, it is saved as
 -- that server's heard type (W.db.serverRulesetHeard, a guess in W.Ruleset: never sent on, never above the player's own
 -- pick). Returns the tag, or nil. (2.9.8) A client whose type is the player's own pick listens too: W.RulesetDoubt.
 local CLAIM_NEED, CLAIM_MAX = 3, 200
@@ -446,7 +431,7 @@ function W.HeardRealmClaim(key, tag, addr)
 	if not (rs and id and mine and id == mine) then return false end
 	local from = W.RulesetSource()
 	local picked = from == "chosen"
-	if from == "named" or from == "founders" or from == "servers" or from == "memory" then return false end -- (known here already: nothing to learn)
+	if from == "named" or from == "servers" or from == "memory" then return false end -- (known here already: nothing to learn)
 	if claims.server ~= mine then W.ResetRealmClaims() claims.server = mine end
 	if claims.by[key] == nil then
 		if claims.n >= CLAIM_MAX then return false end
@@ -486,7 +471,7 @@ function W.ResetRealmClaims() claims.n, claims.by, claims.server, claims.at, cla
 -- version since 2.7.2) would leave me out for it, though one server has one type and one of us tapped wrong. to: the key of the
 -- player it is whispered to, "" on this server's own channel: held back while more say another type than mine, and from
 -- somebody who said another one in any case (most table questions tell no type, so a rider's own word is often not known).
--- nil: the community's channel, which crosses worlds: the type goes out unless W.RulesetDoubt holds it back everywhere.
+-- nil: nobody named: the type goes out unless W.RulesetDoubt holds it back everywhere.
 local function typeHeldBack(to)
 	if to == nil or claims.n == 0 or claims.server ~= W.ServerId() or W.RulesetSource() ~= "chosen" then return false end
 	local mine = W.Ruleset()
@@ -664,18 +649,16 @@ local function readStand(d, f)
 	d.ahead = (d.state == "open" and ahead and ahead >= 1 and ahead <= 2) and ahead or nil
 end
 
--- Whether a title is the name of somebody else who counts: another driver on the list, or a driver with a proven mark. (3.0.0) Also one that only
+-- Whether a title is the name of somebody else who counts: another driver on the list. (3.0.0) Also one that only
 -- looks like it: "Bjorn" for Björn, a Cyrillic letter in a Latin name (W.SameLook).
 local function posesAs(title, key)
 	local titled = W.Key(title)
 	if not titled or titled == key then return false end
-	if W.HeardDriver(titled) or W.IsFounder(titled) or W.IsVig(titled) then return true end
+	if W.HeardDriver(titled) then return true end
 	for _, all in ipairs({ W.drivers, W.hiddenDrivers }) do
 		for k in pairs(all) do if k ~= key and W.SameLook(title, k) then return true end end
 	end
-	for k in pairs(W.CREATOR) do if k ~= key and W.SameLook(title, k) and W.IsFounder(k) then return true end end
-	if W.myKey and W.myKey ~= key and W.SameLook(title, W.myKey) and W.IsVig(W.myKey) then return true end
-	return W.VigLooks ~= nil and W.VigLooks(title, key)
+	return false
 end
 
 ---------------------------------------------------------------------------
@@ -785,11 +768,9 @@ function Mod.toldFirst(target, queue, at)
 	return at
 end
 
--- Whether a whisper of mine went to key after the last bounce and was not answered "No player named" for `secs`. (3.0.0) A question
--- for a VIG proof alone (Net.Vig) is none: it vouches for nobody.
+-- Whether a whisper of mine went to key after the last bounce and was not answered "No player named" for `secs`.
 function Reach.through(key, t, secs)
 	local out = fb.whispered[key]
-	if out and out == fb.proofOut[key] then out = fb.proofWas[key] end
 	return out ~= nil and out > (fb.bounceAt[key] or -1) and t - out >= secs
 end
 
@@ -870,7 +851,7 @@ function Reach.needs(key, d)
 	local from = W.RulesetSource()
 	if from == "named" then return nil end
 	local id = tonumber(tostring(tag or ""):match("^%u(%d+)$"))
-	if (from == "founders" or from == "servers") and (not id or W.SERVER_TYPES[id] == mine) then return nil end
+	if from == "servers" and (not id or W.SERVER_TYPES[id] == mine) then return nil end
 	return 2
 end
 function Reach.check(key, d)
@@ -957,7 +938,7 @@ function Mod.takenBack(key, from)
 	for i = #row.by, 1, -1 do if not from or row.by[i][1] == from then table.remove(row.by, i) end end
 	if #row.by == 0 and not row.shown then Reach.wait[key] = nil end
 end
--- Whether a question to key is still to go or to settle (Net.Vig: no question for a proof until then).
+-- Whether a question to key is still to go or to settle .
 function Mod.checking(key) return Reach.wait[key] ~= nil end
 -- Whether drivers I was told of are being asked and not listed yet: an empty list is no "nobody" then.
 function W.AskingDrivers()
@@ -1109,18 +1090,10 @@ function Mod.restoreReach()
 	end
 end
 
-function heardBeacon(addr, name, key, f, proto, via, viaComm)
-	-- (3.0.0) A D that only answers my question for their VIG proof: what it says of the offer counts, but it lists nobody and is no newer word
-	-- of theirs: a driver without a mark would not have been asked. since: the row's own times, put back below
-	local vig, since = W.Mod("Net.Vig"), nil
-	if via == "WHISPER" and vig.answers and vig.answers(key) then
-		since = W.HeardDriver(key)
-		if not since or since.told then return end
-		since = { heard = since.heard, via = since.via, viaComm = since.viaComm }
-	end
+function heardBeacon(addr, name, key, f, proto, via)
 	fb.unconfirmed[key] = nil -- the driver himself: confirmed (or filtered out below)
 	if via == "WHISPER" or fromMyServer(f[32]) then Reach.back(key)
-	elseif Reach.out(key, addr, { addr, name, key, f, proto, via, viaComm }) then W.LogState("driver.left-out", "whispers-to-them-bounce", key, nil, "out:" .. key) return end
+	elseif Reach.out(key, addr, { addr, name, key, f, proto, via }) then W.LogState("driver.left-out", "whispers-to-them-bounce", key, nil, "out:" .. key) return end
 	-- (2.9.12: not a driver whose own word names my server: whispers reach them, so "No player named" only meant they were offline)
 	if (via == "CHANNEL" or via == nil) and fb.rejected[key] and now() - fb.rejected[key] < (NETK.REACH_PING_GAP or 1800) and not fromMyServer(f[32])
 		and not saysMine(key, f) then
@@ -1176,19 +1149,17 @@ function heardBeacon(addr, name, key, f, proto, via, viaComm)
 	d.faction = (faction == "H" or faction == "A") and faction or nil
 	if W.HeardVersion then W.Safe("version", W.HeardVersion, key, f[11]) end -- round 11: "a newer Wuber is out" (Net.Update)
 	d.badge = W.ValidBadge(f[12])
-	d.creator = W.IsCreator(key)
 	d.proto = proto
 	d.heard = now()
 	local realm = W.CleanRealm(f[15])
 	d.realm = realm ~= "" and realm or nil -- the driver's internal realm (shown only)
 	d.via = (via == "CHANNEL" or via == nil) and "CHANNEL" or via
-	d.viaComm = (d.via == "CHANNEL" and viaComm) and true or nil -- last heard over the Wuber community
 	if Mod.scaleHeard then Mod.scaleHeard(d, f, d.via) end -- (2.6.5 Net.ChannelScale: field 27, the row's channel life)
 	if d.via == "WHISPER" then
-		if not since then d.whisperAt, fb.answeredAt[key] = d.heard, d.heard end
+		d.whisperAt, fb.answeredAt[key] = d.heard, d.heard
 		if f[14] == "1" then fb.peerOnChanAt = d.heard end
 	end
-	fb.lastBeacon[key] = { state = d.state, dest = d.dest, at = since and since.heard or d.heard, tag = f[32], hears = f[14] }
+	fb.lastBeacon[key] = { state = d.state, dest = d.dest, at = d.heard, tag = f[32], hears = f[14] }
 	-- heard from the driver himself: may go in a K (only a client that says its version: a test
 	-- double or anything that doesn't is never passed on)
 	d.unlisted = f[16] == "0" or nil -- opted out of the starter list (Settings)
@@ -1197,8 +1168,6 @@ function heardBeacon(addr, name, key, f, proto, via, viaComm)
 	local saidName = W.SaidName
 	local summoner = f[17] and type(saidName) == "function" and saidName(f[17]) or nil
 	d.summoner = (summoner and summoner ~= "" and W.Key(summoner)) and summoner or nil
-	-- (2.9.6: a driver with a proven mark is named by themselves alone, never in somebody else's beacon)
-	if d.summoner and W.Key(d.summoner) ~= key and (W.IsFounder(W.Key(d.summoner)) or W.IsVig(W.Key(d.summoner))) then d.summoner = nil end
 	-- 2.3.0: field 18 "level:seconds" (PvP near the summon spot: 1 enemy players seen, 2 a
 	-- fight); absent or garbled: 0
 	local lvl, secs = (f[18] or ""):match("^(%d):(%d+)$")
@@ -1208,17 +1177,14 @@ function heardBeacon(addr, name, key, f, proto, via, viaComm)
 	d.dangerSecs = d.dangerAt and clamp(secs, 0, 3600) or nil
 	-- round 9: field 19 "1" = this driver shows riders the ride passphrase (absent, an older driver: off)
 	d.showPass = f[19] == "1" or nil
-	-- 2.3.2: field 20 "0" hides a listed Pioneer's emblem (it can never give one)
-	if W.EmblemHeard then W.Safe("emblem", W.EmblemHeard, key, f[20]) end
 	-- 2.3.4 (FEAT-01): field 21 = the driver's average summon, whole seconds request to arrival (3+ rides);
 	-- absent (older drivers, fewer rides), not plain digits or outside 20..900: not sent, never clamped
 	-- (2.9.9: under 20 s is too short to be a whole ride, request to arrival. This is the one place the time comes in)
 	local avg = (f[21] or ""):match("^%d+$") and W.Int(f[21]) or nil
 	d.avgSummon = (avg and avg >= 20 and avg <= 900) and avg or nil
 	-- 2.4: field 22 = the driver's verified summons (1..99999); absent, not plain digits or out of range: nil
-	-- (2.9.6: over the community's channel, which crosses worlds, somebody else may have this name: the row's count stays as it
-	-- was; else no more than an honest driver can have by now)
-	if not viaComm then
+	-- (2.9.6: no more than an honest driver can have by now)
+	do
 		local rank = (f[22] or ""):match("^%d+$") and W.Int(f[22]) or nil
 		d.rank = (rank and rank >= 1 and rank <= 99999) and rank or nil
 		if W.CountBelieved then d.rank = W.CountBelieved(key, d.rank) end
@@ -1229,24 +1195,20 @@ function heardBeacon(addr, name, key, f, proto, via, viaComm)
 	if Mod.giftHeard then W.Safe("gift", Mod.giftHeard, d, f) end
 	-- 2.6.2: field 24 "1" = this driver is open with their crew on call (absent, an older driver: off)
 	d.onCall = f[24] == "1" or nil
-	-- 2.6.3: field 25 "1" claims the VIG mark; 2.9.6: field 34 "1" says the driver holds the proof (Net.Vig)
-	if W.VigHeard then W.Safe("vig", W.VigHeard, key, f[25], d, f[34]) end
-	if since then d.heard, d.via, d.viaComm = since.heard, since.via, since.viaComm end
 	-- 2.8.2: field 31 "1" = this driver's guild rides on the house (absent, an older driver or off: nil)
 	d.guildHouse = f[31] == "1" or nil
 	-- 2.9.1: field 33 "1" = WUBER HOUR active (absent, an older driver or off: nil; never gated on W.VERSION)
 	-- (2.9.6: it counts in that hour by the realm's clock and at its price; the marks go when the hour is over)
 	d.wuberHour = f[33] == "1" and d.price <= W.WUBER_HOUR_PRICE and W.WuberHourHeard() or nil
 	if d.wuberHour then watchHour() end
-	Mod.priceHeard(d, viaComm)
-	Mod.standHeard(d, viaComm)
+	Mod.priceHeard(d)
+	Mod.standHeard(d)
 	d.saidType = theirs -- (their own word alone)
 	d.ruleset = theirs or W.RulesetSure() -- (2.8.2: a guess is never saved beside a driver: the Helper sends these on)
-	if d.ver and not since then
+	if d.ver then
 		fb.direct[key] = { name = name, at = d.heard, ruleset = d.ruleset, said = theirs ~= nil or nil }
 		rememberSeen(key, name, addr, d.ruleset, d.unlisted, d.destOk and d.dest or nil, theirs ~= nil)
 		if d.state == "open" and W.HourLog then W.HourLog.HeardDriver(key) end
-		if Mod.noteDirectory then Mod.noteDirectory(key, name, d) end
 	end
 	local adv = fb.advertHeard and fb.advertHeard[key]
 	if adv and not adv.confirmed and not (was and was.listed) then
@@ -1257,8 +1219,6 @@ function heardBeacon(addr, name, key, f, proto, via, viaComm)
 	-- this entry expires (whisper fallback) or the driver closes while finishing the group
 	local ride = W.ride
 	if type(ride) == "table" and ride.driverKey == key then ride.showPass = d.showPass == true or nil end
-	-- (2.9.9: does it fit the version it names? Only a D that got this far is judged: it takes the row, W.IsHidden says which)
-	if vig.fit then W.Safe("vig", vig.fit, key, addr, f, viaComm) end
 	if cheap(key, d) or W.IsHidden(key) then
 		-- kept aside: no card, pin, toast or nameplate badge
 		W.LogState("driver.left-out", W.HiddenByMe(key) and "on-my-hidden-list" or "not-shown-here", W.HiddenByMe(key) and key or nil, nil, "out:" .. key)
@@ -1274,13 +1234,12 @@ function heardBeacon(addr, name, key, f, proto, via, viaComm)
 	if type(W.ride) == "table" and W.ride.driverKey == key then W.LogState("driver.now", d.state, key, d.price) end -- (the one I ride with)
 	Mod.list(key, d)
 	if Mod.scaleRead and f[35] then W.Safe("both names", Mod.scaleRead, d, f) end -- (2.9.11 Net.ChannelScale: field 35)
-	if W.RINGS_ON and not viaComm then W.Safe("facts", W.Mod("Net.RingRider").keepFacts, d, f[32]) end -- rings
+	if W.RINGS_ON then W.Safe("facts", W.Mod("Net.RingRider").keepFacts, d, f[32]) end -- rings
 	-- (/wuber netreport: an open driver heard herself, by whisper or on a channel)
 	if d.state ~= "paused" then W.NetHeard(d.via == "WHISPER" and "whisper" or d.via == "CHANNEL" and "channel" or "", key) end
 	if W.FindLog then W.FindLog.Heard(key, d.via == "WHISPER" and "whisper" or "channel") end
 	W.DriversChanged()
 	if Mod.noteOnline then Mod.noteOnline(d, was) end
-	if Mod.noteInvite then Mod.noteInvite(d) end
 end
 
 -- (2.9.6) A driver's own word counts before others': a driver I know only from other drivers' tables (told) never stands
@@ -1298,11 +1257,11 @@ function W.OwnWordFirst(a, b)
 end
 
 -- (2.9.8) A number that a comparison of two drivers reads before their price; the smaller goes first: 2 in WUBER HOUR, 4 everybody
--- else. (3.0.0) A VIG mark is a look and changes no order.
+-- else. No mark, title or name changes the order.
 -- (3.0.0) 0: a driver who can take this rider now and gives them the ride on the house (W.GuildRideWith: nothing to pay).
 -- Takes the driver's table, or a screen's view of it. shown: for the list a player looks through (W.DriverList "list"); whom a
 -- booking asks is never worked out with it.
-function W.VigStanding(d, shown)
+function W.OfferStanding(d, shown)
 	local hour = d.wuberHour == true
 	local DL = W.DriverList
 	if not shown and DL and W.GuildRideWith(d) and DL.FreeOnly(type(d.raw) == "table" and d.raw or d) then return 0 end
@@ -1311,7 +1270,7 @@ end
 
 -- Whether a goes before b (both open) before their price is compared: true, false, or nil (no difference: compare on). Their
 -- own word first, (3.0.0) a very low fare (W.DriverList.Quiet) after the others, one who let this player down (W.LetDown) after the
--- others, then W.VigStanding: as W.DriverList's "best", so whoever is named or picked by this is whom a booking asks first,
+-- others, then W.OfferStanding: as W.DriverList's "best", so whoever is named or picked by this is whom a booking asks first,
 -- but for close fares at one place, which take turns ("offer").
 function W.PickBefore(a, b)
 	local own = W.OwnWordFirst(a, b)
@@ -1323,7 +1282,7 @@ function W.PickBefore(a, b)
 	end
 	local da, db = W.LetDown(a.key), W.LetDown(b.key)
 	if da ~= db then return db end
-	local va, vb = W.VigStanding(a), W.VigStanding(b)
+	local va, vb = W.OfferStanding(a), W.OfferStanding(b)
 	if va ~= vb then return va < vb end
 	return nil
 end
@@ -1391,8 +1350,6 @@ local function sortedBefore(a, b)
 	if pa ~= pb then return pa < pb end
 	local wa, wb = a.wuberHour == true, b.wuberHour == true
 	if wa ~= wb then return wa end
-	local ca, cb = a.creator == true, b.creator == true
-	if ca ~= cb then return ca end
 	local ta, tb = tie[a], tie[b]
 	if ta ~= tb then return ta < tb end
 	return tostring(a.key) < tostring(b.key)
@@ -1446,17 +1403,15 @@ function W.DriversSorted(plain)
 	return list
 end
 
--- How strongly a driver's card and pin glow: glow 0..1, isCreator. Open drivers are ranked
+-- How strongly a driver's card and pin glow: glow 0..1. Open drivers are ranked
 -- by price as W.OrderPrice has it (the cheapest 0.7 down to 0.2 for the dearest; a lone open driver 0.7); busy and
--- paused drivers 0.15; the founder always 1.0, brighter than anyone. (2.9.6) A driver known only from others' tables: 0.15
+-- paused drivers 0.15. (2.9.6) A driver known only from others' tables: 0.15
 -- while an open driver I heard myself is listed, and never counted against one. (3.0.0) An open driver with a very low fare
 -- (W.DriverList.Quiet) glows as little as a busy one and takes no glow from the others.
 function W.Prominence(d)
 	if type(d) ~= "table" then return 0, false end
-	local founder = (d.creator or W.IsCreator(d.key)) and true or false
-	if founder and not d.told then return 1, true end
 	local DL = W.DriverList
-	if not founder and (d.state ~= "open" or (DL and DL.Quiet(d))) then return 0.15, false end
+	if d.state ~= "open" or (DL and DL.Quiet(d)) then return 0.15, false end
 	local n, cheaper, toldN, toldCheaper = 0, 0, 0, 0
 	local price = orderPrice(d)
 	local anyHidden = maybeHidden()
@@ -1468,8 +1423,7 @@ function W.Prominence(d)
 		end
 	end
 	if d.told then
-		if n > 0 then return 0.15, founder end
-		if founder then return 1, true end
+		if n > 0 then return 0.15, false end
 		n, cheaper = toldN, toldCheaper
 	end
 	if n <= 1 then return 0.7, false end
@@ -1481,30 +1435,15 @@ local lastPing, lastQHeard = -1000, -1000
 
 -- Q over the channel. Not sent within 20 s of our own Q or of hearing someone else's (the
 -- drivers are answering that one).
--- The community copy of a Q: at most once a minute, not within 20 s of a Q heard there.
-function CX.ping(t)
-	if t - comm.lastQ < CX.Q_GAP or t - comm.lastQHeard < NETK.PING_GAP then return false end
-	local sent = CX.send("Q", unpack(qArgs(""))) -- (the fields of every question: qArgs)
-	if not sent then return false end
-	comm.lastQ = t
-	return true
-end
-
 local function channelPing()
-	local onNet, onComm = W.OnNetwork(), W.CommunityIndex() ~= nil
-	if not onNet and not onComm then return false, "offline" end
+	if not W.OnNetwork() then return false, "offline" end
 	local t = now()
 	local wait = NETK.PING_GAP - (t - lastPing)
 	if wait > 0 then return false, math.ceil(wait) end
-	local netRecent = not onNet or t - lastQHeard < NETK.PING_GAP
-	local commRecent = not onComm or t - comm.lastQHeard < NETK.PING_GAP
-	if netRecent and commRecent then return true, "recent" end
+	if t - lastQHeard < NETK.PING_GAP then return true, "recent" end
 	lastPing = t
-	if not netRecent then
-		W.SendChannel("Q", unpack(qArgs(""))) -- (the fields of every question: qArgs)
-		fb.pingAt = t
-	end
-	if not commRecent then CX.ping(t) end
+	W.SendChannel("Q", unpack(qArgs(""))) -- (the fields of every question: qArgs)
+	fb.pingAt = t
 	return true
 end
 
@@ -1671,7 +1610,7 @@ end
 
 -- The beacon a rider (key) may see, or nil (not driving, for them). A private beacon (b.only
 -- = { [key] = name }: the test addon's test mode, review 2.2 #3) is off the public network:
--- no channel, community, answers, pushes or requests from anyone but the keys it names.
+-- no channel, answers, pushes or requests from anyone but the keys it names.
 local tickBOn, tickB = false, nil
 local function beaconFor(key)
 	local b = tickBOn and tickB or W.DriverBeacon()
@@ -1681,7 +1620,7 @@ end
 W.BeaconFor = beaconFor
 
 local beacon = { online = false, sig = nil, at = -1000, nextAt = 0, pending = false }
-local beaconedPrices = {} -- price -> when last beaconed (channel/community: 150 s)
+local beaconedPrices = {} -- price -> when last beaconed (channel: 150 s)
 local whisperPrices = {}  -- price -> when last whispered (whisper/guild/group: NETK.PRICE_GRACE_WHISPER, 360 s)
 
 local sigParts = {}
@@ -1825,28 +1764,25 @@ local function chanFlag()
 	return (t ~= nil and now() - t < 180 and W.OnNetwork()) and "1" or "0"
 end
 
--- The fields of every question this client sends (a whispered Q, the channel's and the community's copy, the guild and
--- group route, the ring check): 1 the channel flag (first; nil: chanFlag(), "" on the channel itself), 2 "0" for a hidden
--- Pioneer emblem, 3 "1" for the VIG flag, 4 to 6 EMPTY, 7 my version (2.6.5). Fields 4 to 6 stay empty on purpose: 2.6.4
+-- The fields of every question this client sends (a whispered Q, the channel's, the guild and
+-- group route, the ring check): 1 the channel flag (first; nil: chanFlag(), "" on the channel itself), 2 and 3
+-- EMPTY (Wuber's own marks), 4 to 6 EMPTY, 7 my version (2.6.5). Fields 4 to 6 stay empty on purpose: 2.6.4
 -- reads field 5 as "a list question" (l, s, d) and field 6 as codes, so anything there would turn a plain question into a
 -- list question on a 2.6.4 driver. No released version reads field 7 (2.5.3 reads 1 and 2, 2.6.3 1 to 3, 2.6.4 also 5 and
 -- 6; the decoder has no field count); a 2.6.5 driver reads it as "this asker reads tables and needs no name lists".
 -- Field 8 is a 2.6.5 cold ask's id (Net.ChannelSlots fills it); 9 (2.8.2) the realm claim (W.RealmClaimTag), only with a
--- version, field 8 then "" (a cold ask's id needs 4 letters or digits: an empty one is no cold ask). 11 (2.9.6) "1" asks a
--- driver for the proof of their VIG mark (Net.Vig adds it).
+-- version, field 8 then "" (a cold ask's id needs 4 letters or digits: an empty one is no cold ask). 11 empty (Wuber's own marks). Warmo: 12 its own version (W.WarmoTag).
 function qArgs(first)
 	if first == nil then first = chanFlag() end
-	local emblemOff = W.EmblemFlag and W.EmblemFlag() -- 2.3.2: field 2 "0" (a hidden Pioneer emblem)
-	local vig = W.VigFlag and W.VigFlag() -- 2.6.3: field 3 "1" (cosmetic VIG flag)
 	local ver = type(W.VERSION) == "string" and W.Clean(W.VERSION, 12) or ""
 	if ver == "" then -- (no version to say: the question as 2.6.4 sent it)
-		if vig then return { first, emblemOff or "", vig } end
-		if emblemOff then return { first, emblemOff } end
 		return { first }
 	end
 	local claim = W.RealmClaimTag and W.RealmClaimTag()
-	if claim then return { first, emblemOff or "", vig or "", "", "", "", ver, "", claim } end
-	return { first, emblemOff or "", vig or "", "", "", "", ver }
+	local tag = W.WarmoTag() -- (Warmo: field 12)
+	if tag then return { first, "", "", "", "", "", ver, "", claim or "", "", "", tag } end
+	if claim then return { first, "", "", "", "", "", ver, "", claim } end
+	return { first, "", "", "", "", "", ver }
 end
 
 -- Our internal realm as the game names it ("CAMWOW EU4 Realm 7"; Forever runs several per
@@ -1867,18 +1803,19 @@ end
 -- The fields of a D for beacon table b. Fields 17-22 only up to the last one in use (each "" when
 -- unused below it), so a beacon without them is as before: 17 the summoner, 18 (2.3.0, PvP
 -- "level:seconds") only while there is danger, 19 (round 9) "1" = riders see the ride passphrase,
--- 20 (2.3.2) "0" = this Pioneer hid their emblem (FX.Emblem; hide-only), 21 (2.3.4, FEAT-01) the
+-- 20 empty (Wuber's own marks), 21 (2.3.4, FEAT-01) the
 -- driver's average summon in whole seconds (only with 3 or more whole rides), 22 (2.4) the
 -- driver's verified summons (1..99999, omitted when 0), 23 (driver list) the driver's note (Net.DriverList; only while set, and
 -- left out of a beacon that would pass 250 bytes with it: nothing else is shortened for it).
--- 2.9.0, the D past field 22 (tail[7] to tail[16]; each "" below the last one in use): 23 the note, 24 "1" on call, 25 "1"
--- VIG, 26 the order number (Net.Transport writes it; empty here), 27 the place of LIVE in the walk (Net.ChannelScale), 28
+-- 2.9.0, the D past field 22 (tail[7] to tail[16]; each "" below the last one in use): 23 the note, 24 "1" on call, 25 empty
+-- (Wuber's own marks), 26 the order number (Net.Transport writes it; empty here), 27 the place of LIVE in the walk (Net.ChannelScale), 28
 -- riders ahead (1 or 2), 29 the realm type's 1-letter code, 30 GLOW UP's one character ("1".."9", "X", "0"), 31 "1" guild
 -- rides on the house, 32 the realm claim (code and server id, as "B6939"). A reader takes each by its place and reads an
 -- absent or garbled one as nothing; 2.8.2 and older read nothing past 31 (tests/beacon290/fields_test.lua: a driver's D of
 -- each release against a rider of each).
 -- 2.9.11: 35 drivers of my other name, passed on (Net.ChannelScale), only in a D on a channel of the walk.
--- Warmo: 36 the gift that comes with the ride (Drive.Amenity), only while there is one and the 250 bytes have room for it.
+-- Warmo: 36 the gift that comes with the ride (Drive.Amenity), only while there is one and the 250 bytes have room for it. 37 Warmo's own
+-- version (W.WarmoTag), last and only in what room everything else leaves.
 -- to: who it goes to, for the realm type (typeHeldBack). on: the channel name it goes on (lower letters; nil: a whisper).
 local function beaconArgs(b, to, on)
 	local x = b.x and math.floor(b.x * 1000 + 0.5) or nil
@@ -1897,11 +1834,10 @@ local function beaconArgs(b, to, on)
 	local t = { dest, mapID, x, y, b.price, W.ServiceWire(b.service), b.state, b.team, b.seats, W.Faction(),
 		W.WireVersion(), b.badge, b.queue, chanFlag(), W.RealmHere(), b.unlisted and "0" or "1" }
 	local tail = { b.summoner, (b.danger or 0) > 0 and (b.danger .. ":" .. (b.dangerSecs or 0)) or nil,
-		b.showPass and "1" or nil, (W.EmblemFlag and W.EmblemFlag()) or nil, b.avgSummon, b.rank }
+		b.showPass and "1" or nil, nil, b.avgSummon, b.rank }
 	local note = Mod.noteWire and Mod.noteWire() or nil
 	if type(note) == "string" and note ~= "" then tail[7] = note end
 	if b.onCall then tail[8] = "1" end
-	if W.VigFlag and W.VigFlag() == "1" then tail[9] = "1" end
 	-- (2.6.5 Net.ChannelScale: field 27, the place of LIVE in the walk; field 26 is the whisper order number of
 	-- Net.Transport, left empty here)
 	if Mod.scaleWire then tail[11] = Mod.scaleWire() end
@@ -1919,8 +1855,6 @@ local function beaconArgs(b, to, on)
 	if b.guildHouse then tail[15] = "1" end
 	-- (2.9.1) field 33 (tail[17]) "1" = WUBER HOUR active (nil when off so non-WUBER-HOUR beacons stay 32 fields)
 	if b.wuberHour == true then tail[17] = "1" end
-	-- (2.9.6) field 34 (tail[18]) "1" = I hold the proof of the VIG mark (Net.Vig)
-	if W.VigProof and W.VigProof() then tail[18] = "1" end
 	local last = 16
 	for i = 1, 18 do if tail[i] ~= nil then last = 16 + i end end
 	Mod.noteFull = nil
@@ -1960,37 +1894,16 @@ local function beaconArgs(b, to, on)
 			t[35], last = pass, math.max(last, 35)
 		end
 	end
-	return unpack(t, 1, last)
-end
-
--- Whether WuberNet looks cut off: not joined, or joined a minute or more and nobody but
--- ourselves heard there for 3 min (the community then gets every beacon).
-function CX.isolated()
-	if not W.OnNetwork() then return true end
-	local since = fb.joinedAt
-	if not since or now() - since < 60 then return false end
-	return fb.chanOthersAt == nil or now() - fb.chanOthersAt >= 180
-end
-
--- The community copy of beacon b (see "The Wuber community" for when).
-function CX.beacon(b, changed)
-	if not b or not W.CommunityIndex() then return false end
-	local t = now()
-	if not (changed or comm.force or not comm.online or CX.isolated() or t - comm.lastD >= CX.EVERY) then return false end
-	if not CX.send("D", beaconArgs(b)) then return false end
-	comm.force, comm.online, comm.lastD = false, true, t
-	return true
-end
-
--- The community channel just became usable: ask the drivers there, and beacon there.
-function CX.found()
-	comm.online = false
-	CX.ping(now())
-	local b = beaconFor(nil)
-	if b then
-		beaconedPrices[b.price] = now()
-		CX.beacon(b, true)
+	local tag = W.WarmoTag()
+	if tag then
+		local size = 1 + 1 + #tostring(W.PROTO) + 10 + (37 - last) + #tag
+		for i = 1, last do size = size + 1 + #tostring(t[i] == nil and "" or t[i]) end
+		if size <= 250 then
+			for i = last + 1, 36 do t[i] = "" end
+			t[37], last = tag, 37
+		end
 	end
+	return unpack(t, 1, last)
 end
 
 -- (2.6.5) Our D waits delay s (the 5 s gap, or Net.ChannelScale's hold). A wait already running that ends sooner is kept;
@@ -2090,7 +2003,7 @@ end
 -- since (what they told before I came is what the others go by).
 function Mod.RidesHere(d)
 	local mine, e = Mod.SpeakOn(), d.chanOn and d.chanOn[W.CHANNEL:lower()]
-	if not d.chanOn and d.via ~= "WHISPER" and not d.viaComm then return Mod.Riding(d) end
+	if not d.chanOn and d.via ~= "WHISPER" then return Mod.Riding(d) end
 	if mine and d.speaksOn ~= nil and d.speaksOn ~= mine then return nil end
 	if e and now() - e.at <= NETK.DRIVER_TTL_WHISPER then return e.rides end
 	if mine and d.speaksOn == mine and Mod.HereFor() < NETK.SPEAKS_AGAIN then return Mod.Riding(d) end
@@ -2149,15 +2062,11 @@ function W.SendBeacon()
 		-- (2.6.5, faction first: her X on WuberNet too, where the bridge spoke for 2.6.4 riders)
 		local CS = W.Mod("Net.ChannelSlots")
 		if CS.bridgeX then W.Safe("bridge X", CS.bridgeX) end
-		if comm.online then
-			comm.online = false
-			CX.send("X")
-		end
 		return false
 	end
 	if not beacon.online then W.Safe("signs", Mod.turnSigns, b) end
 	local onWyft = W.OnWyft ~= nil and W.OnWyft() -- (Net.Wyft)
-	if not (W.OnNetwork() or onWyft or W.CommunityIndex()) then return false end
+	if not (W.OnNetwork() or onWyft) then return false end
 	local wait = NETK.BEACON_GAP - (now() - beacon.at)
 	if beacon.online and wait > 0 then
 		holdBeacon(wait, signature(b))
@@ -2184,8 +2093,6 @@ function W.SendBeacon()
 	if Mod.scaleThere then W.Safe("second name", Mod.scaleThere, changed) end -- (2.9.11: due on my second name as well)
 	W.SendChannel("D", beaconArgs(b, "", (W.CHANNEL or ""):lower()))
 	if not typeHeldBack("") then claims.told, claims.toldAt = W.RulesetSure(), now() end
-	if Mod.sentD then W.Safe("vig", Mod.sentD) end
-	CX.beacon(b, changed)
 	-- (changed: this D, or one before it the channel budget dropped (Net.Channels' dirty mark), was a change)
 	local CHd = W.CHANNEL_CYCLE_ON and W.Mod("Net.Channels")
 	local unsent = beacon.changed == true and type(CHd) == "table" and CHd.dirty == true
@@ -2343,16 +2250,6 @@ local function pruneRiders(t)
 	end
 end
 
--- (2.9.15) Whether anybody waits for an answer who has no row of mine: neither did I tell them one, nor do they say that they have one
--- (a table question's field 10, or r.holds). They wait here, outside the outbox, so whatever goes straight into it would overtake them:
--- Net.Vig asks before a proof goes.
-function Mod.firstOwed()
-	for key, r in pairs(owed) do
-		if not (r.notice or r.holds or r.turn and r.turn[10] == "1" or told[key] and told[key].sig ~= "X") then return true end
-	end
-	return false
-end
-
 -- Drains owed riders at the outbox's own pace, topping up to a watermark of 2 waiting whispers.
 -- Order: repeat askers (untold) newest first, first-time askers (untold) newest first, already-told newest first; then, only
 -- when no question waits for its answer, the open and close notices (r.notice) newest first.
@@ -2388,8 +2285,6 @@ local function drainOwed(base)
 				tiers[key] = held and 2.5 or t - r.at >= NETK.TURN_WAIT and 1 or 2
 				if held and t - r.at >= NETK.TURN_HELD and t - heldAt >= NETK.TURN_HELD_GAP
 					and (not due or r.at < due.at or r.at == due.at and key < due.key) then due = r end
-			elseif r.holds then
-				tiers[key] = 2.5 -- (2.9.15: they have an older row of mine: after those who have none, before the already-told)
 			elseif told[key] and told[key].sig == sig then
 				tiers[key] = 3
 			elseif (r.repeats or 0) > 0 then
@@ -2450,8 +2345,7 @@ end
 -- Q by whisper: a rider who can't hear the channel asks us. Recorded in fb.riders (unless noPush
 -- for guild/group) and owed our beacon if we are driving, drained at the outbox's pace. turn (2.6.5): the fields of a table
 -- question (the list build's hook in Net.Inbox): she is owed my table instead (turnAnswer), never held back by the 15 s quiet.
--- holds (2.9.15): they say that they hold a row of mine, and it is another one by now (Net.Vig asked).
-local function heardWhisperPing(addr, key, noPush, turn, holds)
+local function heardWhisperPing(addr, key, noPush, turn)
 	local t = now()
 	if not noPush then fb.riders[key] = { key = key, addr = addr, at = t } end
 	if askerBooked(key, t) then
@@ -2477,12 +2371,11 @@ local function heardWhisperPing(addr, key, noPush, turn, holds)
 		cur.at = t
 		cur.notice = nil -- (she asked: an answer now)
 		cur.turn, cur.late = turn, nil
-		cur.holds = holds and (cur.holds or (cur.repeats or 0) == 0 and prev ~= nil) or nil -- (2.9.15: who waits for a first answer keeps their place)
 		if not (prev and prev.sig == sig) then
 			cur.repeats = (cur.repeats or 0) + 1
 		end
 	else
-		owed[key] = { key = key, addr = addr, at = t, repeats = 0, turn = turn, holds = holds }
+		owed[key] = { key = key, addr = addr, at = t, repeats = 0, turn = turn }
 	end
 	drainOwed(b) -- (b: the whole beacon, just built)
 end
@@ -2674,7 +2567,6 @@ local function runTickBeacon(raw)
 	if W.RINGS_ON then W.Mod("Net.RingRider").tick() end -- rings
 	tickPush(b)
 	tickPass(b)
-	if W.TickAnnounce then W.TickAnnounce(b) end
 	return b
 end
 
@@ -2691,7 +2583,7 @@ local function tickBeacon()
 	end
 	local sig = signature(b)
 	-- (a wait running for this same beacon: nothing new; a change while it runs is looked at at once, holdBeacon)
-	if (beacon.pending and beacon.pendSig == sig) or not (W.OnNetwork() or W.OnWyft and W.OnWyft() or W.CommunityIndex()) then return end
+	if (beacon.pending and beacon.pendSig == sig) or not (W.OnNetwork() or W.OnWyft and W.OnWyft()) then return end
 	-- (Net.Channels, B5 v2) a D of hers was dropped (budget, hold, an outage's rest): her newest D goes once, as soon as
 	-- one would pass
 	local CH = W.CHANNEL_CYCLE_ON and W.Mod("Net.Channels")
@@ -2732,23 +2624,11 @@ end
 -- the last beacon), but a driver answers at most one Q per Q_QUIET seconds: riders hold
 -- their own Q for 20 s after hearing any, so this keeps a crowd from flooding the channel.
 local replyPending, lastQReply = false, -1000
-local function heardPing(viaComm, chanName, localID)
+local function heardPing(chanName, localID)
 	-- (2.6.5, faction first) a Q heard on WuberNet is a 2.6.4 rider's: answered there by the bridge (Net.ChannelSlots), the
 	-- old way, never on her LIVE
-	local CS = not viaComm and W.Mod("Net.ChannelSlots")
+	local CS = W.Mod("Net.ChannelSlots")
 	if CS and CS.bridgeAnswer and CS.bridgeAnswer(chanName, localID) then return end
-	if viaComm then
-		-- a Q over the community: answered there alone, with the same quiet time
-		comm.lastQHeard = now()
-		if comm.replyPending or not beaconFor(nil) or now() - comm.lastQReply < NETK.Q_QUIET then return end
-		comm.replyPending, comm.lastQReply = true, now()
-		W.After(0.5 + math.random() * 2.5, function()
-			comm.replyPending = false
-			local b = beaconFor(nil)
-			if b and CX.beacon(b, true) then beaconedPrices[b.price] = now() end
-		end)
-		return
-	end
 	lastQHeard = now()
 	local b = beaconFor(nil)
 	if replyPending or not b then return end

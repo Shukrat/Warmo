@@ -35,8 +35,7 @@
 --            a K 1 (NETK.GOSSIP_PEER_GAP 600 s), a bounty W 1 (Bounty SENDER_GAP 60 s), an offer
 --            to click H 1 (Clickers OFFER_GAP 60 s), the Eats
 --            position to the other party O or E 4 (EATS POSITION_EVERY 15 s)
---   channel  K.CHANNEL_PER_MIN 40  honest 20: a beacon D 12 (NETK.BEACON_GAP 5 s, the community copy goes by its own
---            channel), a Q 3 (NETK.PING_GAP 20 s), an X 1, a bounty W 1 (Bounty GAP 60 s), Clickers H 2
+--   channel  K.CHANNEL_PER_MIN 40  honest 20: a beacon D 12 (NETK.BEACON_GAP 5 s), a Q 3 (NETK.PING_GAP 20 s), an X 1, a bounty W 1 (Bounty GAP 60 s), Clickers H 2
 --            (GAP 60 s: an ask and a verb), the Eats
 --            courier beacon E 1 (BEACON_EVERY 60 s)
 -- These honest figures come from the constants in the code, added up as if one client did everything at its fastest

@@ -58,8 +58,7 @@
 --   Mod.mayJoin, Mod.atLimit, Mod.limit, Mod.sync, Mod.tester, Mod.sign, Mod.lock, Mod.notice, Mod.kill, Mod.heard,
 --   Mod.echoed, Mod.aliveFor, Mod.usable, Mod.skipped, Mod.joinFailed, Mod.sent, Mod.room, Mod.mayTransmit, Mod.dirty,
 --   Mod.dirtySent, Mod.throttled, Mod.resting, Mod.status, Mod.refuses, Mod.lookDue, Mod.letIn, Mod.provenIn,
---   Mod.startLook (2.9.17), Mod.reset (tests); hook slot Mod.proofFirst (set by Net.Vig, 2.9.19: until when the minute's last
---   place is kept for a driver's VIG proof)
+--   Mod.startLook (2.9.17), Mod.reset (tests)
 -- Uses: Core.Base, Net.Base (now, fb, resetJoinTry, joinAsked, joinAnswered, answered, turnedAway, joinedAt, slowUntil)
 -- Later: Net.FindLog (W.FindLog.Channel: find log lines "suspect", "well", "control", "outage", "skipped", "locked",
 --   "killed", "silent", "paused", "noroom", "none"), Net.Beacons (W.BeaconFor: who is an open driver, read at run time;
@@ -1858,19 +1857,11 @@ local function prune(t)
 	return #keep
 end
 
--- (2.9.19) A driver who changes state at every summon fills the minute with her D alone, and her VIG proof for the channel was
--- dropped every time. While one waits (Mod.proofFirst, a time set by Net.Vig, a few seconds at most) a D leaves the minute's
--- last place to it: the D goes when the next place is free, as it does whenever the minute is full.
-local function proofPlace(t)
-	return (type(Mod.proofFirst) == "number" and t < Mod.proofFirst) and 1 or 0
-end
-
--- Whether a D would pass now (Net.Beacons' dirty flag): no hold, no outage rest, room in the minute. proof: the same for a
--- VIG proof (Net.Vig).
-function Mod.room(proof)
+-- Whether a D would pass now (Net.Beacons' dirty flag): no hold, no outage rest, room in the minute.
+function Mod.room()
 	if not W.CHANNEL_CYCLE_ON then return true end
 	local t = now()
-	return t >= holdUntil and t >= rest.untilT and prune(t) < CHK.PER_MIN - (proof and 0 or proofPlace(t))
+	return t >= holdUntil and t >= rest.untilT and prune(t) < CHK.PER_MIN
 end
 
 -- Net.Transport, before every channel send: false = over Wuber's own channel budget, inside a hold or an outage's rest:
@@ -1879,7 +1870,7 @@ end
 -- the tests' own allowance (CHK.TEST_MAX in CHK.TEST_WINDOW s), past an outage's rest, never past a hold (B5 v3). Mod.copyTo
 -- (Net.ChannelScale): the lower name her D's copies go to; a send there while no test runs is a copy. A D
 -- dropped here marks her row dirty.
-local wyftUntil, wyftHold = 0, CHK.HOLD
+local wyftUntil, wyftHold, wyftAt = 0, CHK.HOLD, {}
 -- Net.Transport: the game throttled a message on Wyft's channel: nothing goes there for a while, longer each time. Ours go on.
 function Mod.wyftThrottled()
 	local t = now()
@@ -1890,10 +1881,12 @@ end
 function Mod.mayTransmit(kind, test, name)
 	if not W.CHANNEL_CYCLE_ON then return true end
 	local t = now()
-	if W.IsWyftChannel and W.IsWyftChannel(name) then -- (Net.Wyft: the same minute's budget, with two places left for ours; no word on ours)
-		if kind ~= "X" and (t < holdUntil or t < wyftUntil or prune(t) >= CHK.PER_MIN - 2) then return false end
-		prune(t)
-		sentAt[#sentAt + 1] = t
+	if W.IsWyftChannel and W.IsWyftChannel(name) then -- (Net.Wyft: an allowance of its own, as her copies on the second name have; no word on ours)
+		local keep = {}
+		for _, at in ipairs(wyftAt) do if t - at < CHK.COPY_WINDOW then keep[#keep + 1] = at end end
+		wyftAt = keep
+		if kind ~= "X" and (t < holdUntil or t < wyftUntil or #keep >= CHK.COPY_MAX) then return false end
+		keep[#keep + 1] = t
 		return true
 	end
 	if kind == "X" then
@@ -1935,7 +1928,7 @@ function Mod.mayTransmit(kind, test, name)
 		why = "capped"
 	elseif t < rest.untilT then
 		why = "rested"
-	elseif prune(t) >= CHK.PER_MIN - (kind == "D" and proofPlace(t) or 0) then
+	elseif prune(t) >= CHK.PER_MIN then
 		why = "capped"
 	end
 	if why then

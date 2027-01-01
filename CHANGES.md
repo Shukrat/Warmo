@@ -4,6 +4,51 @@ Warmo is a modified version of **Wuber 3.0.3** by Anita Lift (https://github.com
 Both are under the GNU General Public License, version 3 only (see `LICENSE`). Warmo is not made or endorsed by Wuber's author.
 It speaks Wuber's network, so everybody on it can see and book each other. Run only one of them.
 
+## 1.0.5
+- Ride in two views (Kit/Ride.lua). Places books through the engine's own `W.Booking`, which no page of Warmo used before. Who is asked, and in which
+  order, is Wuber's rule unchanged (Net/DriverList.lua), and so is every message. Drivers lists who is open by zone and place, and there: favorites,
+  drivers ridden with (`W.RodeWith`), then a lot drawn each session. The fare has no part in that order.
+- `W.Booking.Next` (Net/Rides.lua): the rider goes on to the next driver before the 20 s are over. The driver gets the usual cancel, and it
+  doesn't count as having let the rider down. `W.Booking.State` also says which driver it is at, and why the others didn't work out.
+- Gone from the code: VIG marks and their proofs (Net/Vig.lua, Core/Proof.lua), the numbered first drivers (Core/PioneerList.lua), the founders
+  (`W.CREATOR`, their directory and the announces to them) and the built-in names asked who drives (`W.SEEDS`). All of it was empty or switched off
+  before. Its 334 lines in the language files went too. Messages keep their shape: the fields for those marks stay empty, and a VIG proof from a Wuber is heard and ignored.
+- A newer version of Warmo is believed when two players or more say so, and nobody's word counts for more.
+- Wuber's second channel over the in-game community "Wuber" is gone from the code. It was switched off: the game takes addon messages there and
+  delivers none. Its online members are still asked by whisper who drives (`W.CommunityOnline`, new `Dev/smoke_community.lua`).
+- Text size (Kit/Look.lua): `K.SetTextPlus`, 0 to 2, kept in `W.db.warmo.textPlus`. Words under 16 grow by it; one that would no longer fit its place
+  goes back a size. The orb's own numbers don't change (`K.SetFont`).
+- The button on a rider's row (Kit/Drive.lua, `buttonOf`): "next" is whispered to a rider in the line alone. For one in the group it is
+  `DR.SetPriority`, as in Wuber, and the rider the orb has gets no button.
+- `W.AskFares` (Net/Discovery.lua): the drivers in the fare panel are asked by whisper with the usual Q, which Wuber and Wyft answer with their D.
+  Nothing new goes over the network. 12 at most, nobody twice within 5 s, and the button rests for 15 s.
+- While the global `FarewatchListens` is true (the addon Farewatch sets it), Warmo stays in its channels as with a bell on: it hears, and sends
+  nothing (`Mod.role`, Net/ChannelSlots.lua). Without Farewatch nothing changes.
+
+## 1.0.4
+- The boxes a fare is typed in are wider, so two digits of silver fit (`Canvas:Coins`, Kit/Look.lua).
+- `Net/Wyft.lua` rewritten: Wyft's channels are held, asked and spoken on by Wuber's rules, with the times and limits read from Net/ChannelSlots.lua,
+  Net/Channels.lua and Net/ChannelScale.lua. It was a port of Wyft's `Net/Listen.lua`, with rules of its own. New there: LIVE and NEXT for
+  drivers, the ladder for names that fail, the look back at the first name, the second try before a name counts as silent, the riders' question on a new
+  name and their look at the next three, and the wait on a busy name. Wyft's backup channels (WyftStop) are not used.
+- What is said there has its own allowance, 4 in 60 s, as Wuber's copies on its second name have (`mayTransmit`, Net/Channels.lua). It shared
+  Wuber's 6 a minute before and got nothing once 4 of those were used.
+- The 45 s that Wyft's channel waits for ours now apply only when fewer than 8 places of the channel list are free for ours.
+- Beside Wuber or Wyft (`W.OtherCopy`, Core/Base.lua) Warmo joins, sends, hears and drives nothing. It went on answering whispers before.
+- Warmo's own version goes along in messages that are sent anyway: D field 37 and Q field 12, "m1.0.4" (`W.WarmoTag`, Core/Base.lua). Wuber and Wyft
+  don't read those fields. In a D it only takes what room everything else leaves. Net/Update.lua now follows Warmo's versions, by Wuber's
+  rules on who is believed, and no longer Wuber's. New: `/warmo version`.
+- The search through the backup channels (`PACE_SILENT`, `PACE_BLOCKED`, `MIX`, Net/ChannelSpread.lua): as quick as Wuber's for two minutes, then one
+  look a minute (one in 30 s when the first channels fail), and the first 40 looks all go to the 100 names where drivers normally stand.
+- The member lists (Net/Members.lua): Wyft's channels too, never a channel that refused the player, each channel once in 2 minutes.
+- A driver heard on Wyft's channels who doesn't say they run Warmo is taken for a Wyft, whatever version they say (`W.WyftDriver`).
+- People in the group who never asked (`DR.JustHere`, Drive/Queue.lua): the X marks them "not a rider" (`DR.NotRider`), where a dropped rider is offered
+  for removal. DROP carries "friend" in its second field for that, so Warmo crew windows do the same; Wuber ignores the field. Booking through an addon
+  lifts the mark. "Keep them" (`DR.Strays`, `DR.KeepHere`) does it for any rider taken off the list.
+- New option `listAll`, on by default: off, the captain's window lists only who asked, rode within the hour or owes (`DR.SyncRoster`).
+- `DR.CrewOffNames` (Drive/Service.lua): the Drive tab offers `clickersOffline` when a clicker's logout is what closed the service.
+- The Ride tab lists busy drivers with free seats, as Wuber does. It hid them together with full groups.
+
 ## 1.0.3 (31 December 2026)
 - Back, off by default: summons on the world map and on the flight master's map (`Kit/Map.lua`, after Wuber's `UI/Map` and
   `UI/FlightPins.lua`). One small portal a place, for whoever the Ride tab lists. Pointing at the

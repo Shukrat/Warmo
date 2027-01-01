@@ -1,11 +1,8 @@
 -- Module: Core.Base
--- Purpose: identity and constants (W.VERSION, PREFIX, CHANNEL, CREATOR), rulesets and seed drivers (the
---   W.SEEDS block tools/build-seeds.js rewrites), secret-value guards (W.Plain/Str/Num), saved-settings
+-- Purpose: identity and constants (W.VERSION, PREFIX, CHANNEL), rulesets, secret-value guards (W.Plain/Str/Num), saved-settings
 --   defaults and W.InitDB / W.Char.
--- API: W.ADDON, Wuber, W.VERSION, W.PREFIX, W.CHANNEL, W.PROTO, W.CREATOR, W.IsCreator, W.IsFounder, W.IsVig, W.VigGold,
---   W.CheckVigCode, W.VigSpelling, W.VigProof, W.UnlockVig, W.VigFlag, W.VIG_REVOKED, W.MIN_PRICE, W.MIN_PRICE_HEARD,
---   W.SCROLL_HOP_ON, W.MANY_DRIVERS_ON, W.FOUNDER_RULESET, W.SERVER_TYPES, W.RulesetOf, W.Ruleset, W.NamedRuleset, W.ServerId, W.SetRuleset, W.RulesetChosen, W.RulesetSource, W.RulesetKnown, W.RulesetDoubt, W.RulesetSure, W.OnFounderRuleset, W.SaveCharFacts, W.SEEDS, W.SEED_FOUNDERS, W.SeedList,
---   W.IsSeed, W.PIONEERS, W.PIONEER_NO, W.PIONEER_PLACES, W.PIONEER_LEFT, W.PioneerKind, W.PioneerNo, W.IsPioneer, W.AnyPioneers, W.PioneerNames, W.Plain, W.Str, W.Num, W.DEFAULTS,
+-- API: W.ADDON, Wuber, W.VERSION, W.PREFIX, W.CHANNEL, W.PROTO, W.MIN_PRICE, W.MIN_PRICE_HEARD,
+--   W.SCROLL_HOP_ON, W.MANY_DRIVERS_ON, W.RULESETS, W.SERVER_TYPES, W.RulesetOf, W.Ruleset, W.NamedRuleset, W.ServerId, W.SetRuleset, W.RulesetChosen, W.RulesetSource, W.RulesetKnown, W.RulesetDoubt, W.RulesetSure, W.SaveCharFacts, W.Plain, W.Str, W.Num, W.DEFAULTS,
 --   W.CHAR_DEFAULTS, W.InitDB, W.Char, W.Advanced, W.SetAdvanced, W.XMAS_HAT_TEX, W.IsXmasDay, W.XmasPreview, W.SetXmasPreview, W.XmasHatOn,
 --   W.WUBER_HOUR_PRICE, W.RealmClock, W.RealmDay, W.WuberHourWindow, W.WuberHourHeard, W.CheckWuberHour
 -- Internals: (none)
@@ -59,8 +56,8 @@ W.VERSION = "4.2.0" -- (Warmo: the Wuber it speaks as on the network; the 4.2.0 
 -- "## X-Wuber-Test-Build: 1", that tools/test-build.py writes into the installed Wuber.toc only; the published zip
 -- never has it (tools/make_release_zip.py refuses one that does). W.VERSION stays the plain number, because Leylines
 -- and every version gate read it. What a marked build SENDS says "a.b.c-dev" (W.WireVersion): an older Wuber's strict
--- parse (Net.Update) ignores that, so the founder's test build never makes other players think a newer Wuber is out,
--- while W.VerAtLeast reads it as its number. A marked build also does not take the founder's word alone (Net.Update).
+-- parse (Net.Update) ignores that, so a test build never makes other players think a newer Wuber is out,
+-- while W.VerAtLeast reads it as its number.
 function W.IsTestBuild()
 	local get = type(C_AddOns) == "table" and C_AddOns.GetAddOnMetadata or nil
 	if type(get) ~= "function" then return false end
@@ -87,120 +84,36 @@ function W.WireVersion()
 	if type(v) == "string" and not v:find("-", 1, true) and W.IsTestBuild() then return v .. "-dev" end
 	return v
 end
--- Whether Wuber itself runs beside this copy under another name (Warmo). Then this one joins no channel: each would count the other's
--- channels as its own two and leave or refuse them.
-function W.WuberToo()
-	if ADDON == "Wuber" then return false end
-	local on = type(C_AddOns) == "table" and C_AddOns.IsAddOnLoaded or nil
-	local ok, is = pcall(on or error, "Wuber")
-	return ok and is and true or false
+-- (Warmo) this copy's own version, from the toc ("1.0.4"; nil for anything but three numbers), and how it goes on the wire: "m1.0.4", behind
+-- Wuber's fields (D field 37, Q field 12), which no Wuber or Wyft reads. W.VERSION stays the Wuber it speaks as. A test install sends none.
+local warmoVersion
+function W.WarmoVersion()
+	if warmoVersion == nil then
+		local get = type(C_AddOns) == "table" and C_AddOns.GetAddOnMetadata or nil
+		local ok, v = pcall(get or error, ADDON, "Version")
+		warmoVersion = ok and type(v) == "string" and v:match("^%d%d?%.%d%d?%.%d%d?$") or false
+	end
+	return warmoVersion or nil
 end
+function W.WarmoTag()
+	local v = not W.IsTestBuild() and W.WarmoVersion()
+	return v and "m" .. v or nil
+end
+-- Whether Wuber or Wyft runs beside this copy under another name (Warmo), and which: "Wuber", "Wyft" or nil. They are three of the same on
+-- one network, under one character's name. Then this one joins no channel (Wyft leaves Wuber's names as fast as Warmo joins them), sends and
+-- hears nothing (it would tell the other one's riders that the driver is closed), and does not drive (DR.Lock).
+function W.OtherCopy()
+	local on = type(C_AddOns) == "table" and C_AddOns.IsAddOnLoaded or nil
+	for _, name in ipairs({ "Wuber", "Wyft" }) do
+		local ok, is = pcall(on or error, name)
+		if name ~= ADDON and ok and is then return name end
+	end
+	return nil
+end
+function W.WuberToo() return W.OtherCopy() ~= nil end
 W.PREFIX = "WUBER"      -- addon message prefix (registered at login)
 W.CHANNEL = "WuberNet"  -- the hidden chat channel the network runs on
 W.PROTO = 1             -- protocol version carried in every message
--- The founder's characters (keys as W.Key), for the network alone (who is asked first, whose word on a new version counts, whose
--- name nobody else may wear): W.IsFounder. (3.0.0) They look like every other driver: W.IsCreator, which the screens ask, is
--- always false. Checked locally against
--- the names the game reports, so nobody can claim it over the network. Another player's name
--- only counts on the founders' ruleset (review 2.2 #12: anywhere else those names may be
--- anyone's); the player's own character always does.
-W.CREATOR = {} -- (the fork: nobody is asked first or believed more)
-function W.IsFounder(nameOrKey)
-	local k = W.Key and W.Key(nameOrKey)
-	if k == nil or W.CREATOR[k] ~= true then return false end
-	local me = W.myKey
-	if not me and W.UnitName and W.Key then me = W.Key(W.UnitName("player")) end
-	if k == me then return true end
-	return type(W.OnFounderRuleset) == "function" and W.OnFounderRuleset() == true
-end
-function W.IsCreator() return false end
--- VIG: a gold look and nothing else (3.0.0); never the order of drivers, price, trust or counts.
--- Since 2.9.6 the mark is a proof made for one character of one world (W.ProofCheck, Core.Proof). Each character keeps its own
--- in db.vigProofs; db.vig, the old account-wide unlock, means nothing here. What others claim: Net.Vig.
-W.VIG_REVOKED = {} -- numbers of proofs that no longer count
-local own = {} -- the last look at my own proof: text, key, world, serial
-local function me()
-	return W.myKey or (W.UnitName and W.Key and W.Key(W.UnitName("player"))) or nil
-end
-
--- The name a proof must have been made for when the game calls somebody this, as W.ProofCheck takes it: the key of their own
--- row and no other reading of the name (the "-1" stands for a realm: W.Key then cuts nothing else off). None when W.Key cut off
--- more than a server's realm: that may be a part of somebody else's name. Second: whether the name can be read in one way only
--- (plain letters with one space: no "-" in it, no accents).
-function W.VigSpelling(name)
-	name = W.Str(name)
-	local key = name and W.Key(name)
-	if not key then return nil, false end
-	local person, tail = name:match("^(.+)%-([^%-]+)$")
-	if not (person and W.IsRealmTail(tail)) then person = name end
-	if W.Key(person .. "-1") ~= key then return nil, false end
-	return key .. "-1", person:find("^[A-Za-z]+ [A-Za-z]+$") ~= nil
-end
-
--- The number of a proof made for the character being played, else false.
-function W.CheckVigCode(code)
-	if true then return false end -- (the fork: no VIG)
-	if type(code) ~= "string" or not me() or type(W.ProofCheck) ~= "function" then return false end
-	code = code:gsub("%s+", "")
-	local ok, serial = pcall(W.ProofCheck, code, (W.VigSpelling(W.UnitName and W.UnitName("player") or me())))
-	return ok and serial or false
-end
-
--- My proof and its number while it checks out for the character being played, else nil.
-function W.VigProof()
-	if true then return nil end -- (the fork: no VIG)
-	local all, key = type(W.db) == "table" and W.db.vigProofs, me()
-	local text = type(all) == "table" and key and all[key]
-	if type(text) ~= "string" then return nil end
-	local world = W.RulesetKnown()
-	if own.text ~= text or own.key ~= key or own.world ~= world then
-		own = { text = text, key = key, world = world, serial = W.CheckVigCode(text) }
-	end
-	if own.serial then return text, own.serial end
-end
-
-function W.IsVig(nameOrKey)
-	if true then return false end -- (the fork: no VIG)
-	-- (asked for every row of every list: most players have no proof of their own, so the usual no costs next to nothing)
-	local all = type(W.db) == "table" and W.db.vigProofs
-	local mine = type(all) == "table" and next(all) ~= nil
-	local proven = type(W.VigProven) == "function" and W.VigProven(nameOrKey) == true
-	if not (mine or proven) then return false end
-	local k = W.Key and W.Key(nameOrKey)
-	if k == nil then return false end
-	if k == me() then return W.VigProof() ~= nil end
-	return proven
-end
-function W.VigGold(nameOrKey)
-	return W.IsVig(nameOrKey) and not W.IsCreator(nameOrKey)
-end
-function W.VigFlag()
-	if true then return nil end -- (the fork: no VIG)
-	return W.VigProof() and "1" or nil
-end
-
--- "/wuber vig <code>": nothing is said about a code that is not this character's.
-function W.UnlockVig(code)
-	if not W.CheckVigCode(code) then return false end
-	local db = W.db or (W.InitDB and W.InitDB())
-	if type(db) ~= "table" then return false end
-	if type(db.vigProofs) ~= "table" then db.vigProofs = {} end
-	db.vigProofs[me()] = code:gsub("%s+", "")
-	db.vigAsked = true -- (Net.Vig: the line about new codes is not needed any more)
-	local inFight = type(W.InCombat) == "function" and W.InCombat() == true
-	if W.Plates and type(W.Plates.EnsureSelf) == "function" then
-		if not inFight then
-			pcall(W.Plates.EnsureSelf)
-		elseif type(W.AfterCombat) == "function" then
-			W.AfterCombat(function()
-				if W.Plates and type(W.Plates.EnsureSelf) == "function" then pcall(W.Plates.EnsureSelf) end
-			end)
-		end
-	end
-	if type(W.SendBeacon) == "function" then pcall(W.SendBeacon) end
-	if W.FX and type(W.FX.OnVig) == "function" then pcall(W.FX.OnVig) end
-	return true
-end
 -- (3.0.0) What a player may SET and what is still HEARD from others are two numbers. An older Wuber lets its driver ask 50s
 -- and its rider offer 50s, WUBER HOUR is 67s and a regular's own price may be under 1g: these are listed, booked and paid as said.
 W.MIN_PRICE = 10000     -- 1g: the lowest fare a driver can set and a rider can offer (WUBER HOUR: W.WUBER_HOUR_PRICE)
@@ -213,20 +126,10 @@ W.RINGS_ON = true       -- 2.6.4: first-hand rings (Net.Rings and the Ring* file
 W.RINGS_LISTS_ON = true  -- 2.6.4: the list message M and the new Q fields (Net.RingList); needs W.RINGS_ON, same kind of switch
 
 ---------------------------------------------------------------------------
--- Rulesets and seed drivers
+-- Rulesets
 ---------------------------------------------------------------------------
 -- Forever runs separate worlds per region and ruleset (EU / US; Normal = PvE, PvP, RP,
--- Hardcore): whispers don't cross them. The founders play on EU Normal, so only clients on
--- W.FOUNDER_RULESET ever whisper them (seed pings, driver announces) or crown them; anywhere
--- else their names may belong to other people.
-W.FOUNDER_RULESET = "EU-PvE"
--- Server ids of the EU-PvE characters, as the middle part of a player GUID "Player-<id>-<hex>". Build 71037 names
--- no realm at all (GetRealmName "", UnitFullName no realm: the in-game realm census, recorded fact realm.name.empty71037), so W.Ruleset
--- falls back on this, only then. Evidence: the founders' own characters' GUIDs in the author's saved data show 6939
--- (Farra Way, Hayley Cab), 6941 (Wuber Rocks), 6947 (Anita Lift); chat on the same ruleset (channels never cross
--- rulesets) also shows 6841, 6855, 6937, 6945, 6949.
-W.FOUNDER_SERVERS = { [6841] = true, [6855] = true, [6937] = true, [6939] = true, [6941] = true, [6945] = true,
-	[6947] = true, [6949] = true }
+-- Hardcore): whispers don't cross them.
 -- (2.9.24) The servers whose realm type 3 or more installs of the Wuber Helper agree on (its list of 26 December 2026): the player
 -- need not say it there, so nobody stands in a list of another realm type for want of an answer. [server id] = ruleset.
 -- (2.9.25) The EU's RP-PvP servers too: fewer installs name them, and the drivers' own beacons say the same. The player's own pick
@@ -291,7 +194,7 @@ end
 local RULESETS = { ["EU-PvE"] = true, ["EU-PvP"] = true, ["EU-RP"] = true, ["EU-RPPvP"] = true, ["EU-HC"] = true,
 	["US-PvE"] = true, ["US-PvP"] = true, ["US-RP"] = true, ["US-RPPvP"] = true, ["US-HC"] = true }
 
-local pCache = nil
+W.RULESETS = RULESETS
 
 -- This client's ruleset ("EU-PvE"), or nil when the realm name doesn't say. A ruleset the game
 -- names is remembered for this character (W.db.chars[W.myKey].ruleset) and per server id
@@ -366,7 +269,7 @@ local function keepServer(db, id, rs)
 end
 
 -- 2.8.2: a GUESS for a server nothing else knows, never saved as this character's or this server's own type, never sent
--- to other players and never enough to whisper the founders (W.RulesetSure): the Wuber Helper's servers table (its list
+-- to other players (W.RulesetSure): the Wuber Helper's servers table (its list
 -- service publishes a server once 3 or more Helper installs agree on it: WuberHelperData.servers[id]), then what 3 or
 -- more other Wuber players on this server said (W.db.serverRulesetHeard[id], Net.Beacons W.HeardRealmClaim), then the
 -- one realm type the Helper's lists are for (the player's own pick in the Helper). Returns the ruleset and its source.
@@ -391,10 +294,10 @@ local function guessRuleset(id)
 	return nil
 end
 
--- With no realm named: the player's choice for this server, then the founders' server list (2.7.1 could save another
+-- With no realm named: the player's choice for this server, then the list of known servers (2.7.1 could save another
 -- character's type for a server), then what is known of this server, then this character's memory (never one made on
 -- another server), then a guess (guessRuleset). Returns the ruleset and where it came from: "named", "chosen",
--- "founders", "memory" (known: W.RulesetKnown), or a guess's source.
+-- "servers", "memory" (known: W.RulesetKnown), or a guess's source.
 local function resolveRuleset()
 	local rs, r, n = namedRuleset()
 	local db, me = W.db, W.myKey
@@ -422,11 +325,6 @@ local function resolveRuleset()
 	-- a choice: with a server number it is the one saved for that number (above)
 	if m and c.rulesetChosen == true and (not id or c.rulesetServer == id) then return m, "chosen" end
 	if (r and r ~= "") or (n and n ~= "") then return nil end -- named: the name decides unless the player chose
-	if id and W.FOUNDER_SERVERS[id] then
-		setChar(charEntry(chars, me), W.FOUNDER_RULESET, id, nil)
-		keepServer(db, id, W.FOUNDER_RULESET)
-		return W.FOUNDER_RULESET, "founders"
-	end
 	local built = id and W.SERVER_TYPES[id]
 	if built then
 		setChar(charEntry(chars, me), built, id, nil)
@@ -449,21 +347,21 @@ local function resolveRuleset()
 	return guessRuleset(id)
 end
 
-local KNOWN_FROM = { named = true, chosen = true, founders = true, servers = true, memory = true }
+local KNOWN_FROM = { named = true, chosen = true, servers = true, memory = true }
 
 function W.Ruleset()
 	return (resolveRuleset())
 end
 
--- 2.8.2: where W.Ruleset() came from ("named", "chosen", "founders", "memory"; a guess: "helper", "peers",
+-- 2.8.2: where W.Ruleset() came from ("named", "chosen", "servers", "memory"; a guess: "helper", "peers",
 -- "helperlist"; nil: not known).
 function W.RulesetSource()
 	local _, from = resolveRuleset()
 	return from
 end
 
--- The ruleset the game named, the player picked, the founders' list has for this server or that was remembered from one of
--- those; never a guess. A pick others contradict (W.RulesetDoubt) is still in it: for the proofs, which say what they were made for.
+-- The ruleset the game named, the player picked, the list of known servers has for this one or that was remembered from one of
+-- those; never a guess. A pick others contradict (W.RulesetDoubt) is still in it.
 function W.RulesetKnown()
 	local rs, from = resolveRuleset()
 	if rs and KNOWN_FROM[from] then return rs end
@@ -484,8 +382,8 @@ function W.RulesetDoubt()
 	return heard ~= rs and said or nil
 end
 
--- 2.8.2: this client's ruleset when it is no guess and not in doubt: what may go on the wire, be saved beside a driver, leave
--- a driver out or let the founders be whispered.
+-- 2.8.2: this client's ruleset when it is no guess and not in doubt: what may go on the wire, be saved beside a driver, or leave
+-- a driver out.
 function W.RulesetSure()
 	local rs = W.RulesetKnown()
 	if rs and not W.RulesetDoubt() then return rs end
@@ -513,7 +411,6 @@ function W.SetRuleset(rs)
 		if type(db.serverRulesetChosen) ~= "table" then db.serverRulesetChosen = {} end
 		db.serverRulesetChosen[id] = true
 	end
-	pCache = nil
 	if W.Fire then
 		W.Fire("SETTINGS", "ruleset", was)
 		W.Fire("DRIVERS")
@@ -521,7 +418,6 @@ function W.SetRuleset(rs)
 	if type(W.Ping) == "function" then
 		if W.Safe then W.Safe("ping", W.Ping) else pcall(W.Ping) end
 	end
-	if W.Emblem and type(W.Emblem.Sweep) == "function" and W.Safe then W.Safe("emblem", W.Emblem.Sweep) end
 	return true
 end
 
@@ -542,11 +438,6 @@ end
 -- This character's server number, the middle of its GUID (nil: not known).
 function W.ServerId()
 	return playerServerId()
-end
-
--- Whether this client may whisper the founders (it plays on their ruleset).
-function W.OnFounderRuleset()
-	return W.RulesetSure() == W.FOUNDER_RULESET
 end
 
 -- Facts about this character for a tool that reads the saved file (the Wuber Helper), written at login and after
@@ -584,253 +475,6 @@ function W.SaveCharFacts()
 	return c.faction, c.server
 end
 
--- Seed drivers per ruleset: asked by whisper at login like the founders (and with the same
--- 30-min back-off when they are offline), so a brand-new rider with no contacts still finds
--- someone to ask; the gossip mesh does the rest. The founders are added to their own ruleset
--- below. To add a driver by hand: put "First Surname" in the list of his ruleset (keep the
--- markers: tools/build-seeds.js rewrites what is between them from the author's saved variables,
--- with every driver seen in the last 14 days who didn't opt out in Settings).
--- BEGIN SEEDS (tools/build-seeds.js)
-W.SEEDS = {
-	["EU-PvE"] = {},
-	["EU-PvP"] = {},
-	["EU-RP"] = {},
-	["EU-RPPvP"] = {},
-	["EU-HC"] = {},
-	["US-PvE"] = {},
-	["US-PvP"] = {},
-	["US-RP"] = {},
-	["US-RPPvP"] = {},
-	["US-HC"] = {},
-}
--- END SEEDS
-W.SEED_FOUNDERS = {}
-do
-	local list = W.SEEDS[W.FOUNDER_RULESET] or {}
-	W.SEEDS[W.FOUNDER_RULESET] = list
-	for i = #W.SEED_FOUNDERS, 1, -1 do table.insert(list, 1, W.SEED_FOUNDERS[i]) end
-end
-
--- The seed names for a ruleset (default: ours, known only), founders first; {} when unknown or guessed.
-function W.SeedList(ruleset)
-	if ruleset == nil then ruleset = W.RulesetSure() end
-	local list = ruleset and W.SEEDS[ruleset]
-	return type(list) == "table" and list or {}
-end
-
--- Whether this key is a seed driver of our ruleset (founders included there).
-function W.IsSeed(nameOrKey)
-	local k = W.Key and W.Key(nameOrKey)
-	if not k then return false end
-	for _, n in ipairs(W.SeedList()) do
-		if W.Key(n) == k then return true end
-	end
-	return false
-end
-
----------------------------------------------------------------------------
--- Pioneers: Wuber's first riders and drivers (cosmetic badges and the credits)
----------------------------------------------------------------------------
--- By hand, per ruleset like W.SEEDS (the claimed places are in W.PIONEER_LIST, below): { ["EU-PvE"] = { "Name-Realm" or "First Surname", ... } }.
--- Unforgeable: a badge comes ONLY from these lists, never from a network field, saved data or
--- another player's claim. A name only counts on this client's ruleset's list (anywhere else it
--- may be someone else's), the player's own character too; only when the realm names no ruleset
--- (W.Ruleset() nil) does the player's own character count on any list. Empty lists:
--- nothing shows anywhere. The founders' look (W.IsCreator) is separate and wins where both apply.
-W.PIONEERS = { riders = {}, drivers = {} }
-W.PIONEER_NO = {}
-
-W.PIONEER_PLACES = 1000
-W.PIONEER_LEFT = 0 -- (3.0.3) the race for the places is over, no place is given out: no progress line and no claim anywhere
-
--- (3.0.0) The Pioneer Drivers with their numbers, up to 1,000: W.PIONEER_LIST = { ["EU-PvE"] = "1=rowan vale,2=mira stone," }, written at
--- a release (tools/pioneer-list.py, Core/PioneerList.lua). One text for each realm type, searched as it is: no table of names is ever
--- built from it, and nothing is read before somebody asks for a name.
-local function packedText(rs)
-	local L = W.PIONEER_LIST
-	if type(L) ~= "table" then return nil end
-	if rs then return type(L[rs]) == "string" and L[rs] ~= "" and L[rs] or nil end
-	local all = {}
-	for _, text in pairs(L) do if type(text) == "string" then all[#all + 1] = text end end
-	local text = table.concat(all)
-	return text ~= "" and text or nil
-end
--- the number of a key in it, or nil. What was found is kept, for 400 names at most.
-local function packedNo(c, k)
-	if not c.text then return nil end
-	local no = c.found[k]
-	if no == nil then
-		local at = c.text:find("=" .. k .. ",", 1, true)
-		no = at and tonumber(c.text:sub(math.max(1, at - 4), at - 1):match("%d+$")) or false
-		if c.nFound >= 400 then c.found, c.nFound = {}, 0 end
-		c.found[k], c.nFound = no, c.nFound + 1
-	end
-	return no or nil
-end
-
--- Whether any list names anyone at all.
-function W.AnyPioneers()
-	local P = W.PIONEERS
-	for i = 1, 2 do
-		local part = type(P) == "table" and (i == 1 and P.riders or i == 2 and P.drivers) or nil
-		if type(part) == "table" then
-			for _, names in pairs(part) do
-				if type(names) == "table" and #names > 0 then return true end
-			end
-		end
-	end
-	for _, text in pairs(type(P) == "table" and type(W.PIONEER_LIST) == "table" and W.PIONEER_LIST or {}) do
-		if type(text) == "string" and text ~= "" then return true end
-	end
-	return false
-end
-
-local function pioneerCache()
-	local P = W.PIONEERS
-	if type(P) ~= "table" then return nil end
-	local N, L = W.PIONEER_NO, W.PIONEER_LIST
-	local rs = W.Ruleset()
-	local dList = type(P.drivers) == "table" and P.drivers or nil
-	local rList = type(P.riders) == "table" and P.riders or nil
-	local dRs = rs and dList and dList[rs] or nil
-	local rRs = rs and rList and rList[rs] or nil
-	local nRs = rs and type(N) == "table" and N[rs] or nil
-	local c = pCache
-	if c and c.p == P and c.n == N and c.rs == rs and c.dList == dList and c.rList == rList and c.dRs == dRs and c.rRs == rRs and c.nRs == nRs and c.L == L then
-		return c
-	end
-	local drivers, riders, nos, empty = {}, {}, {}, true
-	for i = 1, 2 do
-		local list, set = i == 1 and dList or rList, i == 1 and drivers or riders
-		if list then
-			if rs ~= nil then
-				local names = list[rs]
-				if type(names) == "table" then
-					for _, n in ipairs(names) do
-						local k = W.Key and W.Key(n)
-						if k then set[k] = true empty = false end
-					end
-				end
-			else
-				for _, names in pairs(list) do
-					if type(names) == "table" then
-						for _, n in ipairs(names) do
-							local k = W.Key and W.Key(n)
-							if k then set[k] = true empty = false end
-						end
-					end
-				end
-			end
-		end
-	end
-	if type(N) == "table" then
-		local function addNo(tbl)
-			if type(tbl) ~= "table" then return end
-			for name, num in pairs(tbl) do
-				if type(num) == "number" and num > 0 and num == math.floor(num) then
-					local k = W.Key and W.Key(name)
-					if k then nos[k] = num end
-				end
-			end
-		end
-		if rs ~= nil then
-			addNo(N[rs])
-		else
-			for _, tbl in pairs(N) do addNo(tbl) end
-		end
-	end
-	local text = packedText(rs)
-	if text then empty = false end
-	c = { L = L, text = text, found = {}, nFound = 0, p = P, n = N, rs = rs, dList = dList, rList = rList, dRs = dRs, rRs = rRs, nRs = nRs, drivers = drivers, riders = riders, nos = nos, empty = empty }
-	pCache = c
-	return c
-end
-
--- Claim number for a listed Pioneer Driver from W.PIONEER_NO, or nil when none.
-function W.PioneerNo(nameOrKey)
-	local c = pioneerCache()
-	if not c or c.empty then return nil end
-	local k = W.Key and W.Key(nameOrKey)
-	if not k then return nil end
-	if c.rs == nil then
-		local me = W.myKey or (W.UnitName and W.Key(W.UnitName("player")))
-		if k ~= me then return nil end
-	end
-	if not c.drivers[k] then return packedNo(c, k) end
-	return c.nos[k]
-end
-
--- "driver", "rider" or nil (driver wins when a name is on both lists).
-function W.PioneerKind(nameOrKey)
-	local c = pioneerCache()
-	if not c or c.empty then return nil end
-	local k = W.Key and W.Key(nameOrKey)
-	if not k then return nil end
-	if c.rs == nil then
-		local me = W.myKey or (W.UnitName and W.Key(W.UnitName("player")))
-		if k ~= me then return nil end
-	end
-	if c.drivers[k] or packedNo(c, k) then return "driver" end
-	if c.riders[k] then return "rider" end
-	return nil
-end
-
--- Whether the name is a Pioneer (kind "rider" or "driver": of that kind; a Pioneer Driver also
--- counts as a rider Pioneer only when his name is on the riders' list too).
-function W.IsPioneer(nameOrKey, kind)
-	if kind == nil then return W.PioneerKind(nameOrKey) ~= nil end
-	if kind ~= "rider" and kind ~= "driver" then return false end
-	local c = pioneerCache()
-	if not c or c.empty then return false end
-	local k = W.Key and W.Key(nameOrKey)
-	if not k then return false end
-	if c.rs == nil then
-		local me = W.myKey or (W.UnitName and W.Key(W.UnitName("player")))
-		if k ~= me then return false end
-	end
-	if kind == "driver" then return c.drivers[k] == true or packedNo(c, k) ~= nil end
-	return c.riders[k] == true
-end
-
--- The credits: this ruleset's Pioneers as short names, sorted, each once; a name on both lists
--- is a driver. { riders = {}, drivers = {} } when the lists are empty.
-function W.PioneerNames()
-	local out = { riders = {}, drivers = {} }
-	local P = W.PIONEERS
-	local rs = W.Ruleset()
-	if type(P) ~= "table" or rs == nil then return out end
-	local seen, keys = {}, {}
-	-- (the packed names are keys: their first letter is written large again)
-	for k in (packedText(rs) or ""):gmatch("=([^,]+),") do
-		local s = W.Short(k):gsub("^%l", string.upper)
-		keys[k] = true
-		if not seen["drivers|" .. s:lower()] then
-			seen["drivers|" .. s:lower()] = true
-			out.drivers[#out.drivers + 1] = s
-		end
-	end
-	for _, kind in ipairs({ "drivers", "riders" }) do
-		local names = type(P[kind]) == "table" and P[kind][rs]
-		if type(names) == "table" then
-			for _, n in ipairs(names) do
-				local k = W.Key(n)
-				if k and not keys[k] then
-					keys[k] = true
-					local s = W.Short(n)
-					local sk = kind .. "|" .. s:lower()
-					if not seen[sk] then
-						seen[sk] = true
-						local t = out[kind]
-						t[#t + 1] = s
-					end
-				end
-			end
-		end
-	end
-	table.sort(out.riders, function(a, b) return a:lower() < b:lower() end)
-	table.sort(out.drivers, function(a, b) return a:lower() < b:lower() end)
-	return out
-end
 
 ---------------------------------------------------------------------------
 -- Values the client may keep secret
@@ -906,8 +550,7 @@ W.DEFAULTS = {
 	-- adverts in public chat (driver)
 	advertOnline = true,    -- GO ONLINE also posts one advert line (W.AdvertPlan), by the same click
 	advertAt = nil,         -- time() of our last advert (at most one per W.ADVERT_GAP)
-	directory = {},         -- founder clients: drivers confirmed directly, [key] = { name, lastSeen, dest, ruleset }
-	ruleset = nil,          -- the ruleset at the last login (tools/build-seeds.js reads it)
+	ruleset = nil,          -- the ruleset at the last login (the Wuber Helper reads it)
 	serverRuleset = {},     -- 2.6.4: [serverId] = ruleset (account-wide; only values in RULESETS)
 	serverRulesetChosen = {}, -- 2.6.4: [serverId] = true when set by the player via W.SetRuleset
 	serverRulesetHeard = {}, -- 2.8.2: [serverId] = ruleset 3 or more other Wuber players on that server said (a guess: Net.Beacons)
@@ -1095,7 +738,7 @@ W.CHAR_DEFAULTS = {
 	shiftEndsAt = 0,        -- 2.6.3 raid end card: wall-clock time() when its 15 minutes end (0 = none)
 	raidCardDay = "",       -- 2.6.3 raid end card: server day ("%Y%m%d") the card last showed
 	forYouDismissed = {},   -- 2.6.3 05a: { ["kind:place"] = "YYYYMMDD" } hidden until next server day
-	pioneerRaceHidden = false, -- 2.6.4 04a: true once the driver clicks close on the Pioneer race line
+
 	helperSummons = 0,        -- "Get Wuber Helper" card (UI.Bird): completed summons on this character as a driver
 	wuberHourAuto = false,    -- 2.9.1 WUBER HOUR: auto-join every day (Settings > Driving)
 	wuberHourJoinDay = 0,     -- 2.9.1 WUBER HOUR: realmDay joined for today
@@ -1143,9 +786,11 @@ function W.InitDB()
 	local db = WarmoDB
 	local had = next(db) ~= nil -- saved data from before this load
 	fill(db, W.DEFAULTS)
-	for _, k in ipairs({ "chars", "rides", "favs", "watch", "hidden", "toastAt", "blockedBuild", "directory", "tipsSeen", "feedback", "serverRuleset", "serverRulesetChosen", "serverRulesetHeard", "realmAsked", "vigProofs" }) do
+	for _, k in ipairs({ "chars", "rides", "favs", "watch", "hidden", "toastAt", "blockedBuild", "tipsSeen", "feedback", "serverRuleset", "serverRulesetChosen", "serverRulesetHeard", "realmAsked" }) do
 		if type(db[k]) ~= "table" then db[k] = {} end
 	end
+	-- (1.0.5) ... and what Wuber kept of VIG marks, its first drivers and its founders' list of names
+	for _, k in ipairs({ "vig", "vigProofs", "vigKept", "vigAsked", "directory", "pioneerRaceHidden" }) do db[k] = nil end
 	-- (0.2.6) what GLOW UP, the day streaks, BALLER MODE and the medals had saved goes, also where it was just copied from Wuber
 	for _, k in ipairs({ "glowMine", "glowOthers", "glowMedalsFor", "ballerShades", "ballerOthers", "ballerShadesUntil", "ballerShadesRide",
 		"ballerBadge", "ballerRides", "ballerHeard", "milestones", "milestonesFor", "milestonesRepaired", "clicker", "clickMedalsFor",

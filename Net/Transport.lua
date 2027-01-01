@@ -2,7 +2,7 @@
 -- Purpose: The one outgoing queue: token bucket, priorities, transmit, W.SendChannel / W.SendTo
 --   / W.FlushQueue; groups, invites and summons (W.Invite, W.AcceptInvite,
 --   W.AcceptSummon...).
--- API: W.FlushQueue, W.QueueLength, W.SendChannel, W.SendChannelOn (Net.Channels' tests: a D on one named channel), CX.send, W.SendTo, W.InGroupWith, W.Invite,
+-- API: W.FlushQueue, W.QueueLength, W.SendChannel, W.SendChannelOn (Net.Channels' tests: a D on one named channel), W.SendTo, W.InGroupWith, W.Invite,
 --   W.LeaveGroup, W.ListenOnly (3.0.0), W.AcceptInvite, W.AcceptSummon, W.IsWarlock,
 --   NETK.{CANT_SEND_PROBE,RIDE_ROOM,MAX_LOW,FLY_QUEUED,SAME_QUIET,FIRST_GAP}, W.SendRoute / Mod.sendRoute (the guild and group route's Q or K),
 --   Mod.dropped(kind) (one message given up, counted in W.net.dropped and by kind in W.net.droppedBy), Mod.answersWaiting()
@@ -10,16 +10,13 @@
 --   Mod.summonLeft() (3.0.0: the seconds of the open summon), Mod.canTake(), Mod.summonTaken(r) and Mod.taking (3.0.0, for Net.Rides: a
 --   summon taken in the game's own box),
 --   Mod.turnSigns (3.0.3, Net.Beacons), Mod.queuedFor(kind, key) (Net.Flights: is there room for a flight price, is one still waiting for this player),
---   Mod.namesLeft(key, text) (set by Net.Discovery: called when a whispered K has left for that player), Mod.proofWanted(key, text)
---   (set by Net.Vig: the text of a question to that player, which may ask for their proof as well), Mod.proofNow (set by
---   Net.Vig while it sends a proof that is an answer by itself), Mod.proofAsk (3.0.0, the same while it asks for a proof alone: that
---   question goes behind all the others and vouches for nobody) and Mod.proofWaits() (whether one of these is still here),
+--   Mod.namesLeft(key, text) (set by Net.Discovery: called when a whispered K has left for that player),
 --   Mod.hereNow(key) (Net.Base: a word from that player, so a remembered "offline" is over)
 -- Internals: COALESCE, ROUTE, transmitRoute, enqueue, hideInvitePopup, money, whisperKind, ASK / ask (the "can this player be whispered?"
 --   check before a hidden whisper; Mod.ASK holds its numbers, Mod.ask its state; counters W.net.notSent, W.net.askSilent),
 --   evict, order, SAME / lastOut (the same words to the same player are not sent twice in a row: W.net.merged, W.net.mergedBy),
 --   HELD_BACK (kinds not whispered to a name inside its "No player named" back-off)
--- Uses: Net.Base, Net.Community
+-- Uses: Net.Base
 -- Later: Drive.Queue (W.Drive.customers[key].guid, read at run time: the GUID of a whisper target), Net.Channels (mayTransmit,
 --   throttled: the channel's own budget; loads before, named here because it is reached through W.Mod), Net.ChannelSpread (isName,
 --   maySend, throttled: the stops' budget). A channel message
@@ -35,9 +32,8 @@
 ---------------------------------------------------------------------------
 
 local _, W = ...
-local Mod = W.Module("Net.Transport", { "Net.Base", "Net.Community" })
+local Mod = W.Module("Net.Transport", { "Net.Base" })
 local BaseMod = W.Mod("Net.Base")
-local CommunityMod = W.Mod("Net.Community")
 local ChanMod = W.modules["Net.Channels"] and W.Mod("Net.Channels") or {} -- (the name walk's own channel budget; loads after Net.Base; none after a /reload with the old file list)
 local function stopOf(name) -- (2.9.9: Net.ChannelSpread when name is one of its stops, else nil)
 	local sp = name and W.modules["Net.ChannelSpread"] and W.Mod("Net.ChannelSpread") or nil
@@ -46,7 +42,6 @@ end
 local function isWyft(name) return name ~= nil and W.IsWyftChannel ~= nil and W.IsWyftChannel(name) end -- (Net.Wyft)
 local CHANNEL_KINDS, KINDS, NETK, WHISPER_TOO, address = BaseMod.CHANNEL_KINDS, BaseMod.KINDS, BaseMod.NETK, BaseMod.WHISPER_TOO, BaseMod.address
 local call, fb, myKey, now = BaseMod.call, BaseMod.fb, BaseMod.myKey, BaseMod.now
-local CX, comm = CommunityMod.CX, CommunityMod.comm
 local plain, str, num = W.Plain, W.Str, W.Num
 
 local queue = {}
@@ -73,7 +68,7 @@ end
 -- (2.9.17) The same for a channel message: a rider's question that never went is asked again (Net.ChannelSlots).
 local function unsent(item, why)
 	dropped(item.kind, why)
-	if isWyft(item.onName) then return W.WyftUnsent(item.kind) end
+	if isWyft(item.onName) then return W.WyftUnsent(item.kind, item.onName) end
 	local slots = item.kind == "Q" and W.Mod("Net.ChannelSlots")
 	if slots and slots.returned then slots.returned(item.onName or W.CHANNEL) end
 end
@@ -390,49 +385,16 @@ local function transmit(item)
 		W.net.failed = W.net.failed + 1
 		return true
 	end
-	-- (TEST BUILDS ONLY, W.LabPrivate) a private test driver: nothing to a stranger, nothing over the guild, group or
-	-- community routes, and her channel message goes wrapped (below)
+	-- (TEST BUILDS ONLY, W.LabPrivate) a private test driver: nothing to a stranger, nothing over the guild or
+	-- group routes, and her channel message goes wrapped (below)
 	local private = W.LabPrivate()
-	if private and (item.route or item.target == CX.TARGET
+	if private and (item.route
 		or (item.chan == "WHISPER" and W.LabStranger(item.target))) then
 		dropped(item.kind, "private-test", item.target)
 		return true, true
 	end
 	if item.route then return transmitRoute(item) end
 	local target = item.target
-	if item.target == CX.TARGET then
-		-- a copy for the community channel: its own failures, never the account's
-		target = W.CommunityIndex()
-		if not target then
-			comm.dropped = comm.dropped + 1
-			return true
-		end
-		local res = { pcall(CI.SendAddonMessage, W.PREFIX, item.text, "CHANNEL", target) }
-		local n = table.maxn(res)
-		local r = nil -- (false is a result here, so no "and/or")
-		if res[1] and n >= 2 then r = plain(res[n]) end
-		if not res[1] then
-			CX.fail("error")
-		elseif r == CHAT_LOCKED then
-			holdUntil = now() + 2 -- locked: later, not a failure
-			return false
-		elseif r == 3 or (r ~= 8 and type(r) == "number" and THROTTLED[r]) then
-			item.tries = (item.tries or 0) + 1 -- the prefix's own throttle: later
-			if item.tries < 10 then return false end
-			comm.dropped = comm.dropped + 1
-		elseif r == false or r == 7 or r == 8 or r == 9 or (type(r) == "number" and r ~= 0) then
-			CX.fail(r)
-		else
-			comm.fails = 0
-			comm.sent = comm.sent + 1
-			W.NetCount("s", item.kind)
-			if comm.firstResult == nil then
-				comm.firstResult = "ok (" .. tostring(r) .. ")"
-				CX.note("first send: " .. comm.firstResult .. " on channel " .. target)
-			end
-		end
-		return true
-	end
 	if item.chan == "CHANNEL" then
 		-- read again: the index can change (a test of Net.Channels goes on its own name, beside W.CHANNEL)
 		if item.onName then
@@ -519,11 +481,6 @@ local function transmit(item)
 		-- even a refused whisper may still bring "No player named" back
 		local key = W.Key(target)
 		if key then
-			if item.proof then -- (3.0.0: Net.Beacons Reach.through looks past it)
-				local was = fb.whispered[key]
-				if was ~= fb.proofOut[key] then fb.proofWas[key] = was end
-				fb.proofOut[key] = now()
-			end
 			fb.whispered[key] = now()
 			if ask.pendingTest[key] and ask.noteTest then ask.noteTest(key) end
 		end
@@ -698,20 +655,19 @@ local function priority(chan, kind, urgent, route)
 	if kind == "F" then return 4 end
 	if W.RINGS_ON and (kind == "M" or kind == "Z" or kind == "I") then return 2 end -- rings
 	if route then return 3 end -- the guild and group route waits with the channel
-	-- (2.9.19: a VIG proof on the channel takes its turn among the answers; behind them it never left a busy driver's outbox)
 	if chan == "CHANNEL" then
 		if kind == "X" then return 1 end -- (3.0.3: seat)
 		local slots = W.Mod("Net.ChannelSlots") -- (no such function: updated, and only /reload typed so far)
-		return (kind == "D" or kind == "X" or kind == "VG" or kind == "Q" and slots.tester and not slots.tester()) and 2 or 3
+		return (kind == "D" or kind == "X" or kind == "Q" and slots.tester and not slots.tester()) and 2 or 3
 	end
 	if WHISPER_TOO[kind] or kind == "K" then return 2 end
 	return 1
 end
 
--- Where a message stands among those waiting: its priority, a whispered K or VIG proof (VG) half a step later (with Leylines on, a K that
+-- Where a message stands among those waiting: its priority, a whispered K half a step later (with Leylines on, a K that
 -- answers a rider who asked about another place gets its full priority back: the hook line in enqueue).
 local function order(prio, chan, kind)
-	return prio + ((chan == "WHISPER" and (kind == "K" or kind == "VG")) and 0.5 or 0)
+	return prio + ((chan == "WHISPER" and kind == "K") and 0.5 or 0)
 end
 
 -- How many whisper-fallback messages (priority 2, chat type WHISPER, held ones included) wait now.
@@ -737,7 +693,7 @@ local function answersWaiting()
 	end
 	for _, h in pairs(ask.held) do
 		for _, it in ipairs(h.items) do
-			if it.kind == "K" or it.kind == "VG" then n = n - 1 end
+			if it.kind == "K" then n = n - 1 end
 		end
 	end
 	return n
@@ -767,6 +723,7 @@ local function seat(item, urgent)
 end
 
 local function enqueue(chan, target, kind, text, coalesce, done, urgent, route, onName)
+	if W.WuberToo() then return false end -- (Warmo: the other one speaks for this character)
 	local where = chan == "CHANNEL" and kind == "D" and target == nil and saidWhere(onName)
 	local front = where and closedOn[where] and now() - (openAt[where] or -1e9) >= NETK.FIRST_GAP or nil
 	local stale -- a waiting beacon that an urgent newer one replaces: it goes only once the new one is really queued
@@ -775,8 +732,6 @@ local function enqueue(chan, target, kind, text, coalesce, done, urgent, route, 
 			if item.coalesce == coalesce and item.chan == chan then
 				if urgent and (item.prio or 3) > 2 then
 					stale = item
-				elseif item.proof and not Mod.proofAsk then
-					table.remove(queue, i) -- (3.0.0: an ordinary question takes the place it has without that one)
 				else
 					local turned = chan == "CHANNEL" and (item.kind == "X") ~= (kind == "X")
 					item.text, item.kind, item.target, item.tries = text, kind, target, 0
@@ -809,11 +764,9 @@ local function enqueue(chan, target, kind, text, coalesce, done, urgent, route, 
 	if where and closedOn[where] then openAt[where] = now() end
 	item.ord = order(prio, chan, kind)
 	if W.RINGS_ON then item.ord = W.Mod("Net.RingBudget").order(item) end -- rings
-	if kind == "VG" and Mod.proofNow then item.ord = prio end -- (2.9.15 Net.Vig: this proof is the answer, no D goes with it)
 	if Mod.callNow and prio == 2 then item.ord = prio - 0.5 end -- (3.0.0 Net.Call: who called waits for this one; the news for others goes behind it)
-	if kind == "Q" and Mod.proofAsk then item.proof, item.ord = true, prio + 0.5 end -- (3.0.0 Net.Vig: for a proof alone, behind every other question)
 	local ord = item.ord
-	local late = ord > prio -- (names for a peer, a question for a proof alone: the first thing to wait and to give way)
+	local late = ord > prio -- (names for a peer: the first thing to wait and to give way)
 	if prio == 4 then
 		local low = 0
 		for _, item in ipairs(queue) do if item.prio == 4 then low = low + 1 end end
@@ -882,7 +835,7 @@ end
 
 -- What a queued channel message of a kind is replaced by: a newer one of the same group
 -- (a beacon by a beacon, a Q is not doubled, a bounty by the rider's newer bounty).
-local COALESCE = { Q = "ping", W = "bounty", H = "clickers", E = "eats", VG = "proof" } -- (2.5.0) H: clickers wanted, never the beacon's key; (2.6.0) E: Wuber Eats courier beacon, never a driver's D; (2.8.2) U: BALLER shades, the newest state wins
+local COALESCE = { Q = "ping", W = "bounty", H = "clickers", E = "eats" } -- (2.5.0) H: clickers wanted, never the beacon's key; (2.6.0) E: Wuber Eats courier beacon, never a driver's D; (2.8.2) U: BALLER shades, the newest state wins
 local lastBeaconState -- the state of the last channel beacon handed to the queue (#19)
 
 -- Sends a message to everyone on the channel: W.SendChannel("D", dest, mapID, ...).
@@ -912,17 +865,11 @@ function W.SendChannel(kind, ...)
 	return queued
 end
 
--- The same message once on Wyft's channel (Net.Wyft), after ours.
-function W.CopyToWyft(kind, ...)
-	local args = { n = select("#", ...), ... }
-	local name = W.WyftCopyOn and W.WyftCopyOn(kind, args)
-	if not name then return false end
-	if kind == "D" and args[27] and args[27] ~= "" then -- (the place in Wyft's list, not in ours)
-		args = { n = args.n, unpack(args, 1, args.n) }
-		args[27] = tostring(select(2, W.WyftChannel()))
-	end
-	return enqueue("CHANNEL", nil, kind, W.Encode(kind, unpack(args, 1, args.n)), "wyft:" .. (COALESCE[kind] or "beacon"), nil, nil, nil, name)
+-- One message on a name of Wyft's (Net.Wyft says which, and when). A newer one of its kind replaces the one that waits for that name.
+function W.SendOnWyft(name, kind, args)
+	return enqueue("CHANNEL", nil, kind, W.Encode(kind, unpack(args, 1, args.n)), "wyft:" .. name:lower() .. ":" .. (COALESCE[kind] or "beacon"), nil, nil, nil, name)
 end
+function W.CopyToWyft() return false end -- (Net.Wyft's, once that file is loaded)
 
 -- One of Net.Channels' tests (B8 v2): her D on one channel name of ours, which may not be W.CHANNEL; it goes like any
 -- channel message (the same queue, budget and outbox turn) and a newer test of the same name replaces a waiting one.
@@ -944,14 +891,6 @@ function Mod.sendRoute(chan, kind, ...)
 	return enqueue(chan, nil, kind, text, "route:" .. chan .. ":" .. kind, nil, nil, true)
 end
 W.SendRoute = Mod.sendRoute -- (a W name, so the test addon's photo tour can hold it like the other senders)
-
--- The same, as a copy on the community channel (see "The Wuber community"); false when it
--- isn't usable. A queued copy is replaced by a newer one, as on WuberNet.
-function CX.send(kind, ...)
-	if not CHANNEL_KINDS[kind] or not W.CommunityIndex() then return false end
-	local coalesce = "c:" .. (COALESCE[kind] or "beacon")
-	return enqueue("CHANNEL", CX.TARGET, kind, W.Encode(kind, ...), coalesce)
-end
 
 ---------------------------------------------------------------------------
 -- Asking the game before a hidden whisper
@@ -1030,10 +969,8 @@ local function deliver(key, target, items, offline)
 		ask.pendingTest[key] = now() + ASK.TEST_KEEP
 	end
 	for i, it in ipairs(items) do
-		Mod.proofAsk = it.proof
 		if not enqueue("WHISPER", it.target, it.kind, it.text, it.coalesce) and i == 1 then ask.pendingTest[key] = nil end
 	end
-	Mod.proofAsk = nil
 end
 
 -- Our first whisper to a player the game called offline has gone out: the game's line must follow soon.
@@ -1111,7 +1048,7 @@ end
 -- the two that go to every driver asked lately (B "booked", W a bounty), and Wuber Eats' ask and whispered beacon (E). A ride's own messages always go, and so does a
 -- whisper Leylines hands over (its own rules decide who is asked again: asking a name once more is how it tells a real
 -- driver from an invented one).
-local HELD_BACK = { Q = true, K = true, D = true, X = true, M = true, Z = true, B = true, W = true, E = true, VG = true }
+local HELD_BACK = { Q = true, K = true, D = true, X = true, M = true, Z = true, B = true, W = true, E = true }
 
 -- Sends a message by addon whisper to one player: W.SendTo("Anita Lift", "R", id, ...).
 -- A queued S (or P, or G, or A) for the same ride and player is replaced by the newer one. Returns
@@ -1128,7 +1065,7 @@ function W.SendTo(name, kind, ...)
 	local word = kind == "S" and select(2, ...)
 	if word == "gift" or word == "crew" then coalesce = coalesce .. ":free" end -- (3.0.0: said beside the ride's step, never in its place)
 	if kind == "D" or kind == "X" then coalesce = "wD:" .. key end
-	if kind == "Q" or kind == "K" or kind == "W" or kind == "VG" then coalesce = "w" .. kind .. ":" .. key end
+	if kind == "Q" or kind == "K" or kind == "W" then coalesce = "w" .. kind .. ":" .. key end
 	if kind == "Q" and select(5, ...) == "w" then coalesce = coalesce .. ":" .. tostring(select(8, ...)) end -- (3.0.0 Net.Call: two riders' calls are two)
 	local text = W.Encode(kind, ...)
 	-- her name bounced ("No player named") and the back-off still runs: nothing but a ride's own messages is whispered to her
@@ -1139,7 +1076,6 @@ function W.SendTo(name, kind, ...)
 		W.net.notSent = (W.net.notSent or 0) + 1
 		return false
 	end
-	if kind == "Q" and Mod.proofWanted then text = Mod.proofWanted(key, text) end
 	-- exactly what last left for her a moment ago: she holds it already (true: nothing more to do for the caller)
 	if sameAsLast(key, kind, text) then return true end
 	-- messages already held for this player: the new one joins them (the same coalesce key replaces the held one)
@@ -1147,11 +1083,11 @@ function W.SendTo(name, kind, ...)
 	if h then
 		for _, it in ipairs(h.items) do
 			if coalesce and it.coalesce == coalesce then
-				it.text, it.kind, it.target, it.proof = text, kind, target, Mod.proofAsk
+				it.text, it.kind, it.target = text, kind, target
 				return true
 			end
 		end
-		h.items[#h.items + 1] = { target = target, kind = kind, text = text, coalesce = coalesce, proof = Mod.proofAsk }
+		h.items[#h.items + 1] = { target = target, kind = kind, text = text, coalesce = coalesce }
 		ask.heldN = ask.heldN + 1
 		return true
 	end
@@ -1160,10 +1096,10 @@ function W.SendTo(name, kind, ...)
 	local f = ask.fresh[guid]
 	if f and now() - f.at <= ASK.KEEP then
 		if not f.offline then return enqueue("WHISPER", target, kind, text, coalesce) end
-		deliver(key, target, { { target = target, kind = kind, text = text, coalesce = coalesce, proof = Mod.proofAsk } }, true)
+		deliver(key, target, { { target = target, kind = kind, text = text, coalesce = coalesce } }, true)
 		return true
 	end
-	h = { guid = guid, target = target, items = { { target = target, kind = kind, text = text, coalesce = coalesce, proof = Mod.proofAsk } } }
+	h = { guid = guid, target = target, items = { { target = target, kind = kind, text = text, coalesce = coalesce } } }
 	ask.held[key] = h
 	ask.heldN = ask.heldN + 1
 	listen()
@@ -1363,11 +1299,6 @@ function Mod.turnSigns(from, says)
 	end
 	for _, item in ipairs(queue) do turn(item) end
 	for _, h in pairs(ask.held) do for _, it in ipairs(h.items) do turn(it) end end
-end
--- (2.9.15) Net.Vig: whether a proof with an answer's place (proofNow) waits here, whoever it is for.
-function Mod.proofWaits()
-	for _, item in ipairs(queue) do if item.kind == "VG" and item.chan == "WHISPER" and item.ord == item.prio then return true end end
-	return false
 end
 function Mod.queuedFor(kind, key)
 	for _, item in ipairs(queue) do

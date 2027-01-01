@@ -24,7 +24,6 @@
 --   lookPace, step
 -- Uses: Net.Base (now, fb, NETK, holdGameNumbers, leaveOurs, myKey), Net.Channels, Net.ChannelSlots
 -- Later: Net.Beacons (qArgs, heardWhisperPing), Net.Rides (W.LetDown), Net.Transport (W.SendChannelOn, W.SendTo), Net.Discovery (capLeft),
---   Net.Vig (askedAt)
 -- Events: On PLAYER_ENTERING_WORLD, Listen RIDE, login; fires (none)
 -- Standalone: no
 -- Test: tests/v297/spread_test.lua (and spread_mend_test, spread_late_test, spread_share_test, spread_used_test, spread_open_test)
@@ -60,11 +59,15 @@ local K = {
 	NOBODY_AFTER = 12,   -- s in her first name with nobody listed (the cold ask had both its tries) before a rider looks ...
 	BLOCKED_AFTER = 3,   -- ... or this long after her window opened, when her first name is locked, refused or silent
 	-- { s of looking so far, s between two looks } (closing the window does not start it again, K.CALM s without a look do)
-	PACE_BLOCKED = { { 120, 2 }, { 360, 4 }, { 900, 30 }, { 1e18, 120 } },
-	PACE_SILENT = { { 120, 3 }, { 360, 5 }, { 900, 30 }, { 1e18, 120 } },
+	-- (Warmo: two quick minutes as before, then far apart. Wuber looked every 4 or 5 s up to the sixth minute and every 30 s up to the
+	-- fifteenth: about 95 names joined and left in ten minutes, by every rider who finds nobody, and more of them do as Wuber's drivers go)
+	PACE_BLOCKED = { { 120, 2 }, { 600, 30 }, { 1e18, 120 } },
+	PACE_SILENT = { { 120, 3 }, { 600, 60 }, { 1e18, 120 } },
 	-- { looks so far in this ring, how many rings further out the next ones are, in turn }: from the first ring she cannot see
 	-- whether the drivers had to go further, from a wider one (she saw names fail herself) she hardly has to
-	MIX = { { 15, { 0 } }, { 60, { 0, 1, 1 } }, { 1e18, { 0, 1, 1, 2 } } },
+	-- (Warmo: the quick looks all go to the first ring, where a driver stands on 3 of 100 names; in the next one it is 3 of 400 at best. So the
+	-- two quick minutes find one driver there in 79 of 100 searches. Wuber's mix: 62 in two minutes, 87 in ten)
+	MIX = { { 40, { 0 } }, { 1e18, { 0, 1, 1, 2 } } },
 	MIX_WIDE = { { 60, { 0 } }, { 1e18, { 0, 0, 0, 1 } } },
 	ROUND = 10,          -- looks of a rider who lists drivers and has no ride ...
 	ROUND_AFTER = 90,    -- ... this long after her window opened (and somebody was listed) ...
@@ -524,7 +527,7 @@ local function dropAll()
 end
 
 -- The drivers met on a stop: not known before, their own whisper came after a question of ours there, and nobody asked them by
--- whisper. (A D that came for a question for their VIG proof changes neither of these: Net.Beacons heardBeacon.)
+-- whisper.
 local function noteMet(t)
 	if next(S.ids) == nil then return end
 	local from, asked = t, BaseMod.fb.qAt

@@ -3,12 +3,12 @@
 ## Notes: Book a summon, or give one: see which warlocks are open, where and for how much. Works together with Wuber.
 ## Author: Shuklock (Wuber by Anita Lift)
 ## X-License: GPL-3.0-only
-## Version: 1.0.3
+## Version: 1.0.5
 ## X-Curse-Project-ID: 1922656
 ## X-Wuber-Version: 4.2.0
 ## IconTexture: Interface\AddOns\Warmo\Media\icon
 ## SavedVariables: WarmoDB
-## OptionalDeps: OpenMap, Wuber
+## OptionalDeps: OpenMap, Wuber, Wyft
 ## Category: Transportation
 ## X-Category: Transportation
 
@@ -24,12 +24,10 @@ Locales\zhCN.lua
 Locales\zhTW.lua
 Core\Locale.lua
 Core\Base.lua
-Core\PioneerList.lua
 Core\Stats.lua
 Core\Runtime.lua
 Core\WuberToo.lua
 Core\Log.lua
-Core\Proof.lua
 Core\Perf.lua
 Core\Words.lua
 Core\Places.lua
@@ -52,7 +50,6 @@ Net\Rides.lua
 Net\Favourites.lua
 Net\Notes.lua
 Net\Discovery.lua
-Net\Vig.lua
 Net\HelperChannels.lua
 Net\Outreach.lua
 Net\Heard.lua

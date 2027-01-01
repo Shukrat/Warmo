@@ -558,7 +558,7 @@ local function turnStep(t)
 	end
 	if TT.emptyAt or TT.noneListed then
 		-- (a cold opening: nobody to ask; or the last step listed nobody, the opening's saved names silent) the first updated
-		-- driver I hold first-hand (a seed's answer, her whisper) is asked for her table now, not a whole K.POLL later: with one
+		-- driver I hold first-hand (her whisper) is asked for her table now, not a whole K.POLL later: with one
 		-- plain answer the window would list her alone until then. One a turn asked lately is waited for instead, and the one who
 		-- answered the last question gets the next one K.SAME_GAP s after it, as at a turn (2.9.21).
 		for _, e in ipairs(openCandidates(t, true)) do
