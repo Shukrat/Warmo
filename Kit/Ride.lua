@@ -350,6 +350,49 @@ function K.RideDue()
 	if W.RideActive() and (r.state == "arrived" or r.state == "paying") and not r.paid then return due(r) end
 end
 
+---------------------------------------------------------------------------
+-- After the landing
+---------------------------------------------------------------------------
+
+local WELCOME, LOOKING, RATED = 10, 20, 3 -- s the welcome stays; once they came to rate; once they did
+local till = 0
+
+-- The welcome goes by itself, and the page with it. Not under the mouse
+local function stay(r, s)
+	till = GetTime() + s
+	local function look()
+		if K.rideEnd ~= r then return end
+		local left = till - GetTime()
+		if left > 0.05 then return W.After(left, look) end
+		if K.IsShown() and K.tab == "Ride" and W.Plain(K.win:IsMouseOver()) == true then return W.After(1, look) end
+		K.rideEnd = nil
+		K.PutAway("Ride")
+		W.Drive.Button.Refresh()
+		K.Soon()
+	end
+	W.After(s, look)
+end
+
+local function rateable(r) return W.ride == r and not r.unpaid and not r.crewRide and (r.paid or r.state == "done") end
+
+-- A summon that was not booked here: the window has done its work just the same
+local function tookSummon()
+	if W.RideActive() or K.Driving() then return end
+	W.After(3, function()
+		if W.RideActive() or K.Driving() then return end
+		K.nobody = nil
+		K.PutAway()
+		W.Drive.Button.Refresh()
+	end)
+end
+W.OnLogin(function()
+	if type(hooksecurefunc) ~= "function" then return end
+	local SI = rawget(_G, "C_SummonInfo")
+	local function took() W.Safe("summon taken", tookSummon) end
+	if type(SI) == "table" and type(SI.ConfirmSummon) == "function" then pcall(hooksecurefunc, SI, "ConfirmSummon", took)
+	elseif type(rawget(_G, "ConfirmSummon")) == "function" then pcall(hooksecurefunc, "ConfirmSummon", took) end
+end)
+
 local STEPS = { "Asked", "In group", "Summon", "Pay" }
 local AT = { requesting = 1, accepted = 1, invited = 2, ingroup = 2, summoning = 3, portal = 3, arrived = 4, paying = 4, done = 4 }
 
@@ -368,8 +411,10 @@ function K.RidePlan()
 		p.title = W.Lf("Welcome to %s", W.PlaceLabel(e.dest))
 		p.sub = e.unpaid and L["not paid through Warmo"] or L["have a good one"]
 		if K.view ~= "open" then
-			-- (a window put away with X or Esc: only the ride kept the orb up, and it would vanish under this very click)
-			p.run, p.step = function() K.rideEnd, K.view = nil, "small" W.Drive.Button.Refresh() K.Soon() end, "end"
+			if rateable(e) and not e.rated then
+				p.sub = L["Click to rate the ride"]
+				p.run, p.step = function() stay(e, LOOKING) K.Open("Ride") end, "rate"
+			else p.run, p.step = function() K.rideEnd = nil K.Close() end, "end" end
 		end
 		return p
 	end
@@ -440,9 +485,13 @@ W.Listen("RIDE", function(r)
 	if s == "accepted" and was == "requesting" then if K.On("sounds") then W.Sound("yes") end
 	elseif s == "invited" and K.On("tellInvite") then call("invite", L["Your driver invites you"], acceptInvite, L["Accept"])
 	elseif s == "portal" and K.On("tellSummon") and not r.summonAccepted then call("summon", L["Your summon is ready"], acceptSummon, L["Accept"])
+	elseif s == "arrived" then K.PutAway()
 	elseif s == "done" and was then
-		K.rideEnd = r
-		W.After(120, function() if K.rideEnd == r then K.rideEnd = nil W.Drive.Button.Refresh() K.Soon() end end)
+		if r.arrivedAt and (r.endedBy or r.doneByTimeout) then K.PutAway("Ride") -- (ended by hand, or by itself: out of their group or the place, or ten minutes without a trade)
+		else
+			K.rideEnd = r
+			stay(r, r.arrivedAt and WELCOME or 120)
+		end
 	elseif was and W.RIDE_ENDED[s] and s ~= "cancelled" then
 		local text = s == "timeout" and W.Lf("%s didn't answer.", who) or s == "failed" and L["This ride didn't work out."]
 			or W.Lf("%s can't take this one.", who) .. " " .. L[WHYEND[r.reason or ""] or "Try another driver."]
@@ -998,20 +1047,20 @@ local function rideView(f, c)
 		return
 	end
 	-- stars: only the driver sees them, and only after a paid ride
-	if W.ride == r and not r.unpaid and not r.crewRide and (r.paid or r.state == "done") then
+	if rateable(r) then
 		c:Text(10, 296, W1 - 20, r.rated and L["Thanks, your driver sees your stars"] or L["How was the ride? Only your driver sees it"], 11, C.grey, "CENTER")
 		local lit = r.rated and tonumber(r.stars) or 0
 		for i = 1, 5 do
 			local sx = W1 / 2 - 85 + (i - 1) * 34
 			c:Pic(sx + 4, 318, 26, 26, "star", i <= lit and C.gold or r.rated and C.off or C.slot)
-			if not r.rated then c:Hit(sx, 314, 34, 34, function() W.Rate(i) end, { key = "star" .. i, tip = W.Plural(i, "%d star", "%d stars") }) end
+			if not r.rated then c:Hit(sx, 314, 34, 34, function() if W.Rate(i) then stay(r, RATED) end end, { key = "star" .. i, tip = W.Plural(i, "%d star", "%d stars") }) end
 		end
 	end
 	local fav, y = W.IsFav(r.driverKey), K.ROW
 	c:Button(14, y - K.ROWH - 6, W1 - 28, K.ROWH, fav and L["In your favorites"] or L["Add to my favorites"], function() W.ToggleFav(r.driverKey) end, { on = fav, key = "fav" })
-	local function done() K.rideEnd = nil clear() W.Drive.Button.Refresh() end
+	local function done() K.rideEnd = nil clear() K.PutAway("Ride") W.Drive.Button.Refresh() end
 	c:Button(K.ROWX, y, K.ROWHALF, K.ROWH, L["Block driver"], function() W.HideDriver(r.driverKey, true) done() end)
-	c:Button(K.ROWX + K.ROWHALF + 6, y, K.ROWHALF, K.ROWH, L["Done"], done)
+	c:Button(K.ROWX + K.ROWHALF + 6, y, K.ROWHALF, K.ROWH, L["Done"], done, { key = "done" })
 end
 
 K.Page("Ride", function(f, c)

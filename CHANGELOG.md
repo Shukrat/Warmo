@@ -1,3 +1,9 @@
+## 1.0.6
+
+- After you receive a summon the window closes by itself, also when you didn't book it through Warmo. Only the orb stays while you still have to pay. Once you have, it says welcome for ten seconds, and a click on it lets you rate the ride. Nothing changes for you while you're driving.
+- The shrunk orb always has an X now, also while you're driving or riding. It only puts the orb away: you keep driving, and your ride goes on. The orb comes back when there's something to click, like a rider to summon or a summon to accept.
+- Each character keeps its own place for the minimap button, as it already did for the window and the orb. Until you move it, it stays where it was.
+
 ## 1.0.5
 
 - Ride has two views now, Places and Drivers.
