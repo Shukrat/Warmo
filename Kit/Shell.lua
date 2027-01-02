@@ -36,10 +36,19 @@ K.Driving = driving
 local function riding() return W.RideActive() == true or K.rideEnd ~= nil or K.nobody ~= nil end
 K.Riding = riding
 
+-- The orb put away while driving or riding (the X under it): what it said then. The driving and the ride go on. It is back with the next thing to
+-- click (K.OrbPainted), with the window, or with the next ride
+local away
 function K.View()
 	if K.view == "open" then return "open" end
-	if K.view == "small" or driving() or riding() then return "small" end
+	local busy = driving() or riding()
+	if not busy then away = nil end
+	if K.view == "small" or busy and not away then return "small" end
 	return "off"
+end
+function K.Hide()
+	away = K.words and K.words.title or ""
+	K.Close()
 end
 
 ---------------------------------------------------------------------------
@@ -85,6 +94,9 @@ function K.OrbPainted(w)
 	elseif calling and not portal then K.Drop("portal") end
 	calling = portal
 	K.words = w
+	if away then
+		if w.look ~= "click" and w.look ~= "portal" then away = "" elseif w.title ~= away then away = nil end
+	end
 	K.Soon()
 end
 
@@ -109,6 +121,7 @@ function K.SetOnline(on)
 		end
 		return true
 	end
+	away = nil
 	local ok, why, btns = d.SetOpen(true)
 	if ok ~= false then
 		W.Sound("open")
@@ -223,7 +236,7 @@ function K.Open(tab)
 	build()
 	if tab == "Settings" then return K.OpenSettings() end
 	if tab and K.pages[tab] then K.tab = tab elseif not tab and K.view ~= "open" then K.tab = driving() and "Drive" or "Ride" end
-	K.view = "open"
+	K.view, away = "open", nil
 	DR().Button.Refresh()
 	win:SetScale(DR().Scale())
 	hang(win, "TOP", IN)
@@ -231,7 +244,7 @@ function K.Open(tab)
 	K.Draw()
 end
 function K.Shrink()
-	K.view = "small"
+	K.view, away = "small", nil
 	K.hiding = true
 	if win then win:Hide() end
 	K.hiding = nil
@@ -243,6 +256,12 @@ function K.Close()
 	if win then win:Hide() end
 	DR().Button.Refresh()
 	K.Draw()
+end
+-- The rider has landed: nothing of Warmo is left on the screen, but the orb while there is something to pay (K.View). Not while driving: that
+-- window is for the next rider. page: only if that page is up
+function K.PutAway(page)
+	if K.view == "off" or driving() and (K.view == "small" or K.tab ~= "Ride") or page and K.view == "open" and K.tab ~= page then return end
+	K.Close()
 end
 function K.Toggle(on)
 	if on == true or on == nil and K.view ~= "open" then K.Open() elseif on ~= true then K.Close() end
@@ -280,13 +299,15 @@ local function drawSmall()
 	local sub, tail = w.sub or "", w.shards and " · " .. W.Lf("%s shards", w.shards) or nil
 	if tail and #sub > #tail and sub:sub(-#tail) == tail then sub = sub:sub(1, -#tail - 1) end
 	c:Text(-40, y + 18, 280, wrong and r.line or sub, 11, wrong and C.bad or C.body, "CENTER")
-	c:Button(74, y + 36, 24, 22, nil, function() K.Open() end, { icon = "open", iconSize = 12, tip = L["Open the window"] })
-	if driving() and DR().Role() == "driver" and DR().IsOpen() then
+	local pause, busy = driving() and DR().Role() == "driver" and DR().IsOpen(), driving() or riding()
+	local x = pause and 60 or 74
+	c:Button(x, y + 36, 24, 22, nil, function() K.Open() end, { icon = "open", iconSize = 12, tip = L["Open the window"] })
+	if pause then
 		local p = DR().IsPaused()
-		c:Button(102, y + 36, 24, 22, nil, function() DR().SetPaused(not p) end, { key = p and "go" or "pause", icon = p and "play" or "pause", iconSize = 12, tip = p and L["Go on"] or L["Pause"] })
-	elseif not driving() and not riding() then
-		c:Button(102, y + 36, 24, 22, nil, function() K.Close() end, { icon = "x", iconSize = 12, tip = L["Put away"] })
+		c:Button(x + 28, y + 36, 24, 22, nil, function() DR().SetPaused(not p) end, { key = p and "go" or "pause", icon = p and "play" or "pause", iconSize = 12, tip = p and L["Go on"] or L["Pause"] })
 	end
+	c:Button(x + (pause and 56 or 28), y + 36, 24, 22, nil, K.Hide, { key = "away", icon = "x", iconSize = 12, tip = L["Put away"],
+		tipText = busy and (driving() and L["You keep driving. The orb comes back when there's something to click."] or L["Your ride goes on. The orb comes back when there's something to click."]) or nil })
 	if driving() and K.Riders then
 		local list, f = K.Riders(), size / 112
 		local at = { { 63, -47 }, { 81, 0 }, { 63, 47 } }
@@ -659,7 +680,9 @@ function K.SyncMinimap()
 		end)
 		mini:SetScript("OnEnter", function(self) K.Tip(self, "Warmo", L["Click to open or close. Right-click for the menu."]) end)
 		mini:SetScript("OnLeave", function() GameTooltip:Hide() end)
-		local function place(a)
+		-- each character's own; one who never moved it has it where the account last had it, before 1.0.6
+		function mini.Place(a)
+			a = a or W.Num(K.Char().minimapAngle) or W.Num(W.db.minimapAngle) or 215
 			local r = (W.Num(Minimap:GetWidth()) or 140) / 2 + 8
 			mini:ClearAllPoints()
 			mini:SetPoint("CENTER", Minimap, "CENTER", math.cos(math.rad(a)) * r, math.sin(math.rad(a)) * r)
@@ -671,13 +694,13 @@ function K.SyncMinimap()
 				local px, py = GetCursorPosition()
 				local s = Minimap:GetEffectiveScale()
 				local a = math.deg(math.atan2(py / s - my, px / s - mx))
-				W.db.minimapAngle = a
-				place(a)
+				K.Char().minimapAngle = a
+				mini.Place(a)
 			end)
 		end)
 		mini:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
-		place(W.Num(W.db.minimapAngle) or 215)
 	end
+	mini.Place()
 	mini:SetShown(W.db.minimapHidden ~= true)
 	if W.db.minimapHidden == true then K.MinimapMenu(false) end
 end
@@ -728,7 +751,7 @@ if type(SlashCmdList) == "table" then SlashCmdList["WARMO"] = function(msg) W.Sa
 W.OnLogin(function()
 	K.ready = true
 	K.SyncMinimap()
-	W.After(0.5, function() DR().Button.Refresh() K.Draw() showOffer() end)
+	W.After(0.5, function() K.SyncMinimap() DR().Button.Refresh() K.Draw() showOffer() end)
 	-- the orb comes and goes with driving and riding
 	W.Every(1, function()
 		local b = DR().button

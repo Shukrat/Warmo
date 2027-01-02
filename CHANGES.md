@@ -4,6 +4,11 @@ Warmo is a modified version of **Wuber 3.0.3** by Anita Lift (https://github.com
 Both are under the GNU General Public License, version 3 only (see `LICENSE`). Warmo is not made or endorsed by Wuber's author.
 It speaks Wuber's network, so everybody on it can see and book each other. Run only one of them.
 
+## 1.0.6
+- `Kit/Ride.lua`, `Kit/Shell.lua`: after the landing the window is put away (`K.PutAway`), and the welcome goes after ten seconds instead of two minutes, or later while the mouse is on the page. A summon taken without a booking here does the same. `Dev/smoke_end.lua` takes whole rides to each of their ends.
+- `K.Hide` (Kit/Shell.lua): the X under the orb while driving or riding. The orb's plan is made all the same, and its look "click" or "portal" with other words than when it was put away shows it again.
+- The minimap button's place is kept per character (`K.Char().minimapAngle`, Kit/Shell.lua); `W.db.minimapAngle` is only read, for who has none. New `Dev/smoke_alts.lua`.
+
 ## 1.0.5
 - Ride in two views (Kit/Ride.lua). Places books through the engine's own `W.Booking`, which no page of Warmo used before. Who is asked, and in which
   order, is Wuber's rule unchanged (Net/DriverList.lua), and so is every message. Drivers lists who is open by zone and place, and there: favorites,
